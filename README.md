@@ -6,7 +6,7 @@
 
 `AI-ResearchOps` is an end-to-end, cross-domain applied AI governance & financial research platform combining **Production AI/LLM Engineering (`Hybrid BM25 + pgvector/SVD + RRF k=60 + OTel Tracing`)**, **Data Safety & Evaluation (`sqlglot AST Guard + 55-Case Golden Harness`)**, and **Quantitative Finance (`Loughran-McDonald Tone vs Post-Filing CAR Event Study`)** in a single, zero-API-key reproducible monorepo.
 
-Designed in a **Vercel / Linear Crisp Monochrome Light** aesthetic with Perplexity-style numbered citations and Calm-Product motion craft, `AI-ResearchOps` completes the Triple-Threat flagship trilogy alongside [`FinPulse-OS`](../FinPulse-OS) (dark-mode OLAP quant terminal) and [`LedgerGuard`](../LedgerGuard) (cool porcelain OLTP payment & risk console).
+Designed in a **Vercel / Linear Crisp Monochrome Light** aesthetic with Perplexity-style numbered citations and Calm-Product motion craft, `AI-ResearchOps` completes the Triple-Threat flagship trilogy alongside [`FinPulse-OS`](https://github.com/fahrezimahifa-ui/FinPulse-OS) (dark-mode OLAP quant terminal) and [`LedgerGuard`](https://github.com/fahrezimahifa-ui/LedgerGuard) (cool porcelain OLTP payment & risk console).
 
 > **Deep-Dive Handbook:** Read [**docs/ARCHITECTURE_AND_THEORY.md**](docs/ARCHITECTURE_AND_THEORY.md) for 5 Mermaid architecture diagrams, LaTeX math (BM25Okapi, Cosine, RRF, MRR/NDCG@5, Loughran-McDonald polarity, OLS event study), **12 Architecture Decision Records (ADRs)**, honest limitations, and a glossary.
 

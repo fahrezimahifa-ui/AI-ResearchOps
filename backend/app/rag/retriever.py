@@ -90,9 +90,10 @@ class HybridRetriever:
                 f"{c['ticker']} {c['fiscal_period']} {c['section']} {c['content']}"
                 for c in self.chunks
             ]
+            # Fit in-memory fallback aligned with `self.chunks` order without overwriting
+            # seed_corpus's persisted index file on disk.
             self.embedder = LocalDenseEmbedder()
             self.vectors = self.embedder.fit_transform(embed_texts)
-            self.embedder.save()
 
     def _bm25_scores(self, query: str, k1: float = 1.5, b: float = 0.75) -> np.ndarray:
         q_toks = tokenize(query)
