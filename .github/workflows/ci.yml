@@ -51,6 +51,6 @@ jobs:
       - name: Install, typecheck & build Next.js workbench
         working-directory: frontend
         run: |
-          npm install
+          npm ci
           npm run typecheck
           npm run build
