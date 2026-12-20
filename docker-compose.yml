@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: airesearchops-postgres
+    environment:
+      POSTGRES_DB: airesearchops
+      POSTGRES_USER: airesearchops
+      POSTGRES_PASSWORD: airesearchops_dev_pw
+    ports:
+      - "5434:5432"
+    volumes:
+      - airesearchops_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airesearchops -d airesearchops"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: airesearchops-backend
+    ports:
+      - "8002:8000"
+    environment:
+      AIRESEARCH_DATABASE_URL: postgresql+psycopg://airesearchops:airesearchops_dev_pw@postgres:5432/airesearchops
+      AIRESEARCH_CORS_ORIGINS: http://localhost:3002,http://127.0.0.1:3002
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8002
+    container_name: airesearchops-frontend
+    ports:
+      - "3002:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  airesearchops_pg_data:

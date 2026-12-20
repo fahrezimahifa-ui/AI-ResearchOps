@@ -1,0 +1,16 @@
+.venv
+.git
+frontend/node_modules
+frontend/.next
+frontend/out
+frontend/.env*.local
+frontend/tsconfig.tsbuildinfo
+data/*.db
+data/*.db-*
+data/*.pkl
+docs/screenshots
+.env
+.env.*
+!.env.example
+__pycache__
+.pytest_cache

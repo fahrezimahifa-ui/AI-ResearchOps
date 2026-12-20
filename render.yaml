@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: ai-researchops-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.backend
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: AIRESEARCH_CORS_ORIGINS
+        value: https://ai-researchops.vercel.app,http://localhost:3002
+      - key: AIRESEARCH_CORS_ORIGIN_REGEX
+        value: ^https://ai-researchops(-[a-z0-9-]+)?\.vercel\.app$
+      - key: GEMINI_API_KEY
+        sync: false
+      # Optional persistent PostgreSQL 16 + pgvector (e.g., Neon / Supabase / Render Postgres):
+      # Set AIRESEARCH_DATABASE_URL=postgresql+psycopg://user:pass@host/db in Render dashboard.
