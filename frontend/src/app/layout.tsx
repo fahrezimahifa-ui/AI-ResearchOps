@@ -4,13 +4,14 @@ import "./globals.css";
 
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["300", "400", "500", "600"],
   variable: "--font-inter",
   display: "swap",
 });
 
 const geistMono = Geist_Mono({
   subsets: ["latin"],
+  weight: ["400", "500"],
   variable: "--font-geist-mono",
   display: "swap",
 });
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${geistMono.variable}`}>
-      <body className="min-h-screen bg-[#FAFAFA] text-[#09090B] antialiased selection:bg-zinc-900 selection:text-white">
+      <body className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased selection:bg-[#09090B] selection:text-white">
         {children}
       </body>
     </html>

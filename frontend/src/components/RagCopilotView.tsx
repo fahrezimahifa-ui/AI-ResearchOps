@@ -10,11 +10,14 @@ import {
   FileText,
   Loader2,
   Search,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
 
 import { apiPost, fmtMs, fmtPct } from "@/lib/api";
 import type { Issuer, RagQueryResponse, RetrievedChunk } from "@/lib/types";
 import SegmentedControl from "@/components/SegmentedControl";
+import { HatchedProgressBar } from "@/components/MicroCharts";
 
 interface Props {
   issuers: Issuer[];
@@ -61,7 +64,7 @@ export default function RagCopilotView({
   const [mode, setMode] = useState<"hybrid" | "bm25" | "dense">("hybrid");
   const [market, setMarket] = useState<string>("ALL");
   const [ticker, setTicker] = useState<string>("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RagQueryResponse | null>(null);
   const [activeChunkId, setActiveChunkId] = useState<string | null>(null);
@@ -124,7 +127,6 @@ export default function RagCopilotView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTicker]);
 
-  // Build stable 1-based citation numbering mapped to chunk_id
   const citedChunks: RetrievedChunk[] = result ? result.retrieved_chunks.slice(0, 4) : [];
   const indexByChunkId = new Map<string, number>();
   citedChunks.forEach((c, i) => indexByChunkId.set(c.chunk_id, i + 1));
@@ -142,10 +144,10 @@ export default function RagCopilotView({
     result?.grounding.claims.filter((c) => c.status === "GROUNDED").length || 0;
 
   return (
-    <div className="flex-1 flex flex-col xl:flex-row min-w-0">
-      {/* Main Perplexity-Style Reading & Query Column */}
-      <div className="flex-1 min-w-0 bg-white">
-        <div className="mx-auto max-w-[780px] px-4 sm:px-8 py-6 sm:py-8 space-y-7">
+    <div className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 sm:px-6">
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-12">
+        {/* Main Editorial Research & Answer Card (8 cols) */}
+        <div className="card-surface p-6 sm:p-8 xl:col-span-8 space-y-6">
           {/* Sleek Search Box */}
           <form
             onSubmit={(e) => {
@@ -154,8 +156,8 @@ export default function RagCopilotView({
             }}
             className="space-y-3"
           >
-            <div className="relative flex items-center rounded-xl border border-zinc-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] focus-within:border-zinc-400 focus-within:ring-4 focus-within:ring-zinc-950/[0.04] transition-all">
-              <Search className="ml-3.5 h-4 w-4 text-zinc-400 shrink-0" />
+            <div className="relative flex items-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xs focus-within:border-[var(--text-primary)] focus-within:ring-4 focus-within:ring-black/[0.04] transition-all">
+              <Search className="ml-3.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.7} />
               <label htmlFor="rag-query-input" className="sr-only">
                 Ask about corporate filings
               </label>
@@ -166,24 +168,24 @@ export default function RagCopilotView({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Ask anything across 24 US and IDX filings…"
-                className="w-full bg-transparent px-3 py-3 text-[14px] text-zinc-950 placeholder:text-zinc-400 focus:outline-none min-h-[46px]"
+                className="min-h-[46px] w-full bg-transparent px-3 py-3 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={loading || !query.trim()}
                 aria-label="Run search"
                 aria-busy={loading}
-                className="btn-press mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                className="btn-primary mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px]"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <ArrowUp className="h-4 w-4" />
+                  <ArrowUp className="h-4 w-4" strokeWidth={1.85} />
                 )}
               </button>
             </div>
 
-            {/* Quiet Controls Strip */}
+            {/* Clean Controls & Sample Prompts */}
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <SegmentedControl
@@ -209,7 +211,7 @@ export default function RagCopilotView({
                     setTicker("");
                     runQuery(query, mode, val, "");
                   }}
-                  className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 min-h-[36px] text-xs text-zinc-700 hover:border-zinc-300 focus:outline-none cursor-pointer"
+                  className="h-8 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 text-[12px] text-[var(--text-primary)] hover:border-[var(--border-strong)] focus:outline-none cursor-pointer"
                 >
                   <option value="ALL">All markets</option>
                   <option value="US">US 10-K</option>
@@ -227,7 +229,7 @@ export default function RagCopilotView({
                     setTicker(val);
                     runQuery(query, mode, market, val);
                   }}
-                  className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 min-h-[36px] text-xs font-mono text-zinc-700 hover:border-zinc-300 focus:outline-none cursor-pointer"
+                  className="h-8 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 font-mono text-[12px] text-[var(--text-primary)] hover:border-[var(--border-strong)] focus:outline-none cursor-pointer"
                 >
                   <option value="">All issuers</option>
                   {filteredIssuers.map((i) => (
@@ -237,46 +239,52 @@ export default function RagCopilotView({
                   ))}
                 </select>
               </div>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                {SAMPLE_PROMPTS.map((p) => (
-                  <button
-                    key={p.short}
-                    type="button"
-                    onClick={() => {
-                      setQuery(p.full);
-                      setMarket("ALL");
-                      setTicker("");
-                      runQuery(p.full, mode, "ALL", "");
-                    }}
-                    className="rounded-md px-2 py-1 text-[11.5px] text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 transition-colors cursor-pointer"
-                  >
-                    {p.short}
-                  </button>
-                ))}
-              </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {SAMPLE_PROMPTS.map((p) => (
+                <button
+                  key={p.short}
+                  type="button"
+                  onClick={() => {
+                    setQuery(p.full);
+                    setMarket("ALL");
+                    setTicker("");
+                    runQuery(p.full, mode, "ALL", "");
+                  }}
+                  className="tap-press rounded-[6px] bg-[var(--bg-well)] px-2.5 py-1 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {p.short}
+                </button>
+              ))}
             </div>
           </form>
 
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+            <div className="rounded-[10px] bg-[var(--sem-red-soft)] px-4 py-3 text-[12.5px] text-[var(--sem-red)]">
               {error}
             </div>
           )}
 
-          {/* Perplexity-Style Horizontal Source Strip */}
-          {citedChunks.length > 0 && (
-            <section aria-label="Cited sources" className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-medium text-zinc-500">Sources</h2>
-                {result && (
-                  <span className="text-xs text-zinc-400 tabular-nums">
-                    Top {citedChunks.length} of {result.retrieved_chunks.length} retrieved
-                  </span>
-                )}
-              </div>
+          {/* Cited Sources Strip (reserved skeleton height prevents Tablet/Phone CLS) */}
+          <section aria-label="Cited sources" className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[12px] font-medium text-[var(--text-muted)]">Sources</h2>
+              <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                {result
+                  ? `Top ${citedChunks.length} of ${result.retrieved_chunks.length} retrieved`
+                  : "Retrieving top passages…"}
+              </span>
+            </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {loading && !result ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-busy="true">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="skeleton h-[86px] rounded-[10px]" />
+                ))}
+              </div>
+            ) : citedChunks.length > 0 ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {citedChunks.map((chunk, idx) => {
                   const selected = activeChunk?.chunk_id === chunk.chunk_id;
                   return (
@@ -284,69 +292,69 @@ export default function RagCopilotView({
                       key={chunk.chunk_id}
                       type="button"
                       onClick={() => setActiveChunkId(chunk.chunk_id)}
-                      className={`btn-press text-left rounded-xl border p-3 cursor-pointer ${
+                      className={`tap-press rounded-[10px] border p-3 text-left cursor-pointer ${
                         selected
-                          ? "border-zinc-900 bg-zinc-50/90 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
-                          : "border-zinc-200 bg-white hover:border-zinc-300 hover:bg-zinc-50/50"
+                          ? "border-[var(--text-primary)] bg-[var(--bg-well)] shadow-2xs"
+                          : "border-[var(--border-subtle)] bg-white hover:border-[var(--border-strong)] hover:bg-[var(--bg-well)]/60"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1.5 mb-1.5">
-                        <span className="font-mono text-[11.5px] font-semibold text-zinc-950 truncate">
+                      <div className="mb-1.5 flex items-center justify-between gap-1.5">
+                        <span className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
                           {chunk.ticker}
                         </span>
                         <span
-                          className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums ${
+                          className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full text-[10px] font-medium tabular-nums ${
                             selected
-                              ? "bg-zinc-950 text-white"
-                              : "bg-zinc-100 text-zinc-600"
+                              ? "bg-[var(--text-primary)] text-white"
+                              : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
                           }`}
                         >
                           {idx + 1}
                         </span>
                       </div>
-                      <p className="text-[12px] text-zinc-700 font-medium truncate">
+                      <p className="truncate text-[12px] font-medium text-[var(--text-primary)]">
                         {chunk.section}
                       </p>
-                      <p className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
+                      <p className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
                         {chunk.fiscal_period}, p.{chunk.page_number}
                       </p>
                     </button>
                   );
                 })}
               </div>
-            </section>
-          )}
+            ) : null}
+          </section>
 
-          {/* Clean Flowing Answer (Zero Giant Inline Pill Banners) */}
-          <section aria-label="Answer" className="space-y-4">
-            <h2 className="text-xs font-medium text-zinc-500">Answer</h2>
+          {/* Clean Flowing Editorial Answer */}
+          <section aria-label="Answer" className="space-y-4 border-t border-[var(--border-subtle)] pt-5">
+            <h2 className="text-[12px] font-medium text-[var(--text-muted)]">Answer</h2>
 
             {loading && !result ? (
-              <div className="space-y-3 animate-pulse">
-                <div className="h-4 bg-zinc-100 rounded w-11/12" />
-                <div className="h-4 bg-zinc-100 rounded w-5/6" />
-                <div className="h-4 bg-zinc-100 rounded w-10/12" />
-                <div className="h-4 bg-zinc-100 rounded w-2/3" />
+              <div className="min-h-[240px] space-y-3" aria-busy="true">
+                <div className="skeleton h-4 w-11/12 rounded-[6px]" />
+                <div className="skeleton h-4 w-5/6 rounded-[6px]" />
+                <div className="skeleton h-4 w-10/12 rounded-[6px]" />
+                <div className="skeleton h-4 w-2/3 rounded-[6px]" />
               </div>
             ) : result && result.grounding.claims.length > 0 ? (
-              <div className="space-y-4">
+              <div className="panel-enter space-y-4">
                 {result.grounding.claims.map((claim, idx) => {
                   const num = indexByChunkId.get(claim.chunk_id) || idx + 1;
                   const isActive = activeChunk?.chunk_id === claim.chunk_id;
                   return (
                     <p
                       key={`${claim.chunk_id}-${idx}`}
-                      className="text-[15px] leading-[1.75] text-zinc-800 max-w-[65ch]"
+                      className="max-w-[65ch] text-[15px] leading-[1.74] text-[var(--text-primary)]/90"
                     >
                       {claim.text}{" "}
                       <button
                         type="button"
                         onClick={() => setActiveChunkId(claim.chunk_id)}
                         title={`${claim.ticker} ${claim.fiscal_period} ${claim.section} p.${claim.page_number}`}
-                        className={`btn-press inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-semibold tabular-nums align-middle -translate-y-[1px] cursor-pointer ${
+                        className={`tap-press inline-flex h-[18px] min-w-[18px] -translate-y-[1px] items-center justify-center rounded-full px-1 align-middle text-[10.5px] font-medium tabular-nums cursor-pointer ${
                           isActive
-                            ? "bg-zinc-950 text-white"
-                            : "bg-zinc-100 text-zinc-600 hover:bg-zinc-900 hover:text-white"
+                            ? "bg-[var(--text-primary)] text-white"
+                            : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--text-primary)] hover:text-white"
                         }`}
                       >
                         {num}
@@ -356,17 +364,17 @@ export default function RagCopilotView({
                 })}
               </div>
             ) : (
-              <p className="text-sm text-zinc-500">
+              <p className="text-[13.5px] text-[var(--text-muted)]">
                 No matching passages found under the active filter. Clear the market or issuer filter and search again.
               </p>
             )}
 
-            {/* Quiet Single-Line Verification & Actions Footer */}
+            {/* Quiet Verification & Actions Footer */}
             {result && (
-              <div className="pt-4 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-500">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4 text-[12px] text-[var(--text-muted)]">
                 <div className="flex flex-wrap items-center gap-4 tabular-nums">
-                  <span className="inline-flex items-center gap-1.5 text-zinc-700 font-medium">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="status-tag bg-[var(--sem-emerald-soft)] text-[var(--sem-emerald)]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
                     {verifiedCount}/{result.grounding.total_claims} claims verified (
                     {fmtPct(result.grounding.faithfulness_score * 100, 0)})
                   </span>
@@ -378,7 +386,7 @@ export default function RagCopilotView({
                   <button
                     type="button"
                     onClick={() => setShowRankTable((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 transition-colors cursor-pointer"
+                    className="tap-press inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-well)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <span>Rank fusion</span>
                     {showRankTable ? (
@@ -390,54 +398,50 @@ export default function RagCopilotView({
                   <button
                     type="button"
                     onClick={() => onInspectTrace(result.trace_id)}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:text-zinc-950 transition-colors cursor-pointer"
+                    className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium"
                   >
-                    <Activity className="h-3.5 w-3.5" />
+                    <Activity className="h-3.5 w-3.5" strokeWidth={1.7} />
                     Inspect trace
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Progressive Disclosure: RRF Rank Fusion Breakdown */}
+            {/* Progressive Disclosure: RRF Rank Fusion Table */}
             {showRankTable && result && result.retrieved_chunks.length > 0 && (
-              <div className="view-enter rounded-xl border border-zinc-200 overflow-hidden">
-                <div className="overflow-x-auto desk-scroll">
-                  <table className="w-full text-left text-xs">
+              <div className="panel-enter inner-well overflow-hidden">
+                <div className="desk-scroll overflow-x-auto">
+                  <table className="w-full text-left text-[12px]">
                     <thead>
-                      <tr className="border-b border-zinc-100 bg-zinc-50 text-zinc-500">
+                      <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
                         <th className="px-4 py-2.5 font-medium">#</th>
                         <th className="px-3 py-2.5 font-medium">Filing</th>
-                        <th className="px-3 py-2.5 font-medium text-right">BM25</th>
-                        <th className="px-3 py-2.5 font-medium text-right">Dense</th>
-                        <th className="px-4 py-2.5 font-medium text-right">RRF score</th>
+                        <th className="px-3 py-2.5 text-right font-medium">BM25</th>
+                        <th className="px-3 py-2.5 text-right font-medium">Dense</th>
+                        <th className="px-4 py-2.5 text-right font-medium">RRF score</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-100">
+                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums">
                       {result.retrieved_chunks.map((c) => (
                         <tr
                           key={c.chunk_id}
                           onClick={() => setActiveChunkId(c.chunk_id)}
                           className={`cursor-pointer transition-colors ${
                             activeChunk?.chunk_id === c.chunk_id
-                              ? "bg-zinc-100/80"
-                              : "hover:bg-zinc-50"
+                              ? "bg-white/90"
+                              : "hover:bg-white/60"
                           }`}
                         >
-                          <td className="px-4 py-2.5 tabular-nums text-zinc-400">{c.rank}</td>
+                          <td className="px-4 py-2.5 text-[var(--text-muted)]">{c.rank}</td>
                           <td className="px-3 py-2.5">
-                            <span className="font-mono font-medium text-zinc-950">{c.ticker}</span>{" "}
-                            <span className="text-zinc-600">
+                            <span className="font-mono font-medium text-[var(--text-primary)]">{c.ticker}</span>{" "}
+                            <span className="text-[var(--text-secondary)]">
                               {c.fiscal_period} {c.section}, p.{c.page_number}
                             </span>
                           </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-zinc-600">
-                            #{c.bm25_rank}
-                          </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-zinc-600">
-                            #{c.dense_rank}
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-mono tabular-nums font-medium text-zinc-950">
+                          <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">#{c.bm25_rank}</td>
+                          <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">#{c.dense_rank}</td>
+                          <td className="px-4 py-2.5 text-right font-medium text-[var(--text-primary)]">
                             {c.rrf_score.toFixed(4)}
                           </td>
                         </tr>
@@ -449,120 +453,145 @@ export default function RagCopilotView({
             )}
           </section>
         </div>
+
+        {/* Right Floating Source Passage Inspector Card (4 cols) */}
+        <aside className="card-surface p-6 xl:sticky xl:top-[76px] xl:col-span-4">
+          {loading && !activeChunk ? (
+            <div className="space-y-4" aria-busy="true">
+              <div className="skeleton h-14 rounded-[10px]" />
+              <div className="skeleton h-36 rounded-[10px]" />
+              <div className="skeleton h-28 rounded-[10px]" />
+            </div>
+          ) : activeChunk ? (
+            <div key={activeChunk.chunk_id} className="panel-enter space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--text-primary)] text-[11px] font-medium text-white tabular-nums">
+                      {activeNumber}
+                    </span>
+                    <span className="font-mono text-[12px] font-medium text-[var(--text-primary)]">
+                      {activeChunk.ticker}
+                    </span>
+                    <span className="text-[12px] text-[var(--text-muted)]">
+                      {activeChunk.fiscal_period}
+                    </span>
+                  </div>
+                  <h3 className="truncate text-[15px] font-medium tracking-[-0.015em] text-[var(--text-primary)]">
+                    {activeChunk.company_name}
+                  </h3>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    {activeChunk.section}, Page {activeChunk.page_number} ({activeChunk.filing_date})
+                  </p>
+                </div>
+                <FileText className="mt-1 h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.7} />
+              </div>
+
+              {/* Concentric Verbatim Passage Well */}
+              <blockquote className="inner-well p-4 text-[13.5px] leading-[1.7] text-[var(--text-secondary)]">
+                “{activeChunk.content}”
+              </blockquote>
+
+              {/* Retrieval Signal Breakdown with Hatched Fill Bars */}
+              <div className="space-y-3">
+                <p className="text-[12px] font-medium text-[var(--text-muted)]">Retrieval signals</p>
+                <div className="space-y-3 text-[12px]">
+                  <div>
+                    <div className="mb-1.5 flex justify-between">
+                      <span className="text-[var(--text-secondary)]">Hybrid RRF</span>
+                      <span className="font-medium tabular-nums text-[var(--text-primary)]">
+                        {activeChunk.rrf_score.toFixed(4)}
+                      </span>
+                    </div>
+                    <HatchedProgressBar
+                      segments={[
+                        { ratio: Math.min(0.95, Math.max(0.08, activeChunk.rrf_score / maxRrf)), tone: "ink" },
+                        { ratio: Math.max(0.05, 1 - activeChunk.rrf_score / maxRrf), tone: "hatched-muted" },
+                      ]}
+                      height={6}
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 flex justify-between">
+                      <span className="text-[var(--text-secondary)]">BM25 lexical (rank #{activeChunk.bm25_rank})</span>
+                      <span className="tabular-nums text-[var(--text-secondary)]">
+                        {activeChunk.bm25_score.toFixed(2)}
+                      </span>
+                    </div>
+                    <HatchedProgressBar
+                      segments={[
+                        { ratio: Math.min(0.95, Math.max(0.08, activeChunk.bm25_score / 22)), tone: "emerald" },
+                        { ratio: Math.max(0.05, 1 - activeChunk.bm25_score / 22), tone: "muted" },
+                      ]}
+                      height={6}
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 flex justify-between">
+                      <span className="text-[var(--text-secondary)]">Dense cosine (rank #{activeChunk.dense_rank})</span>
+                      <span className="tabular-nums text-[var(--text-secondary)]">
+                        {activeChunk.dense_score.toFixed(3)}
+                      </span>
+                    </div>
+                    <HatchedProgressBar
+                      segments={[
+                        { ratio: Math.min(0.95, Math.max(0.08, activeChunk.dense_score)), tone: "ink" },
+                        { ratio: Math.max(0.05, 1 - activeChunk.dense_score), tone: "muted" },
+                      ]}
+                      height={6}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean Hairline Filing Sentiment & Return Footer */}
+              <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] pt-4">
+                <div className="pr-3">
+                  <span className="block text-[11.5px] text-[var(--text-muted)]">Filing sentiment</span>
+                  <span
+                    className={`mt-1 inline-flex items-center gap-1 text-[16px] font-medium tabular-nums ${
+                      activeChunk.sentiment_polarity >= 0
+                        ? "text-[var(--sem-emerald)]"
+                        : "text-[var(--sem-red)]"
+                    }`}
+                  >
+                    {activeChunk.sentiment_polarity >= 0 ? (
+                      <TrendingUp className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+                    ) : (
+                      <TrendingDown className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+                    )}
+                    {activeChunk.sentiment_polarity >= 0 ? "+" : ""}
+                    {activeChunk.sentiment_polarity.toFixed(3)}
+                  </span>
+                </div>
+                <div className="pl-4">
+                  <span className="block text-[11.5px] text-[var(--text-muted)]">Post-filing 5D CAR</span>
+                  <span
+                    className={`mt-1 inline-flex items-center gap-1 text-[16px] font-medium tabular-nums ${
+                      activeChunk.car_5d_pct >= 0
+                        ? "text-[var(--sem-emerald)]"
+                        : "text-[var(--sem-red)]"
+                    }`}
+                  >
+                    {activeChunk.car_5d_pct >= 0 ? (
+                      <TrendingUp className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+                    ) : (
+                      <TrendingDown className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+                    )}
+                    {fmtPct(activeChunk.car_5d_pct, 2, true)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="py-10 text-center text-[12.5px] text-[var(--text-muted)]">
+              Select a source to inspect its verbatim passage.
+            </div>
+          )}
+        </aside>
       </div>
-
-      {/* Right-Hand Minimal Source Passage Inspector */}
-      <aside className="xl:w-[400px] 2xl:w-[430px] shrink-0 border-t xl:border-t-0 xl:border-l border-zinc-200 bg-[#FAFAFA]">
-        {activeChunk ? (
-          <div key={activeChunk.chunk_id} className="panel-enter xl:sticky xl:top-12 p-5 sm:p-6 space-y-6">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-zinc-950 text-[11px] font-semibold text-white tabular-nums">
-                    {activeNumber}
-                  </span>
-                  <span className="font-mono text-xs font-semibold text-zinc-950">
-                    {activeChunk.ticker}
-                  </span>
-                  <span className="text-xs text-zinc-400">{activeChunk.fiscal_period}</span>
-                </div>
-                <h3 className="text-[15px] font-semibold tracking-tight text-zinc-950 truncate">
-                  {activeChunk.company_name}
-                </h3>
-                <p className="text-xs text-zinc-500">
-                  {activeChunk.section}, Page {activeChunk.page_number} ({activeChunk.filing_date})
-                </p>
-              </div>
-              <FileText className="h-4 w-4 text-zinc-400 shrink-0 mt-1" />
-            </div>
-
-            {/* Clean Verbatim Passage */}
-            <blockquote className="rounded-xl border border-zinc-200 bg-white p-4 text-[13.5px] leading-[1.7] text-zinc-700 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-              “{activeChunk.content}”
-            </blockquote>
-
-            {/* Minimal Monochrome Signal Breakdown */}
-            <div className="space-y-3">
-              <p className="text-xs font-medium text-zinc-500">Retrieval scores</p>
-              <div className="space-y-3 text-xs">
-                <div>
-                  <div className="flex justify-between mb-1.5">
-                    <span className="text-zinc-600">Hybrid RRF</span>
-                    <span className="font-mono font-medium text-zinc-950 tabular-nums">
-                      {activeChunk.rrf_score.toFixed(4)}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-zinc-200/80 overflow-hidden">
-                    <div
-                      className="bar-enter h-full rounded-full bg-zinc-950"
-                      style={{ width: `${Math.min(100, (activeChunk.rrf_score / maxRrf) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between mb-1.5">
-                    <span className="text-zinc-600">BM25 lexical (rank #{activeChunk.bm25_rank})</span>
-                    <span className="font-mono text-zinc-700 tabular-nums">
-                      {activeChunk.bm25_score.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-zinc-200/80 overflow-hidden">
-                    <div
-                      className="bar-enter h-full rounded-full bg-zinc-500"
-                      style={{ width: `${Math.min(100, (activeChunk.bm25_score / 22) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between mb-1.5">
-                    <span className="text-zinc-600">Dense cosine (rank #{activeChunk.dense_rank})</span>
-                    <span className="font-mono text-zinc-700 tabular-nums">
-                      {activeChunk.dense_score.toFixed(3)}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-zinc-200/80 overflow-hidden">
-                    <div
-                      className="bar-enter h-full rounded-full bg-zinc-400"
-                      style={{ width: `${Math.min(100, Math.max(6, activeChunk.dense_score * 100))}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Quiet Filing Tone & Return Footer */}
-            <div className="pt-4 border-t border-zinc-200/80 grid grid-cols-2 gap-4">
-              <div>
-                <span className="text-[11.5px] text-zinc-500 block">Filing sentiment</span>
-                <span
-                  className={`text-sm font-semibold tabular-nums mt-0.5 block ${
-                    activeChunk.sentiment_polarity >= 0 ? "text-emerald-600" : "text-red-600"
-                  }`}
-                >
-                  {activeChunk.sentiment_polarity >= 0 ? "+" : ""}
-                  {activeChunk.sentiment_polarity.toFixed(3)}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11.5px] text-zinc-500 block">Post-filing 5D CAR</span>
-                <span
-                  className={`text-sm font-semibold tabular-nums mt-0.5 block ${
-                    activeChunk.car_5d_pct >= 0 ? "text-emerald-600" : "text-red-600"
-                  }`}
-                >
-                  {fmtPct(activeChunk.car_5d_pct, 2, true)}
-                </span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="p-8 text-center text-xs text-zinc-400">
-            Select a source to inspect the passage.
-          </div>
-        )}
-      </aside>
     </div>
   );
 }

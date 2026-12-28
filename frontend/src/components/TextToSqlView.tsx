@@ -27,7 +27,7 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
     "Which Indonesian banks have the highest ROE and dividend yield in FY2025?"
   );
   const [rawSql, setRawSql] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SqlQueryResponse | null>(null);
 
@@ -80,24 +80,27 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
         setSchema(s);
         runNl("Which Indonesian banks have the highest ROE and dividend yield in FY2025?");
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load schema."));
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Failed to load schema.");
+        setLoading(false);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const isBlocked = result?.ast_audit.verdict === "BLOCKED";
 
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 sm:px-6 py-6 space-y-5">
-      {/* Natural Language Query Bar */}
-      <div className="space-y-2.5">
+    <div className="mx-auto w-full max-w-[1320px] space-y-4 px-4 py-6 sm:px-6">
+      {/* Natural Language Query Card */}
+      <section className="card-surface p-5 space-y-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             runNl(question);
           }}
-          className="flex flex-col sm:flex-row gap-2.5"
+          className="flex flex-col gap-2.5 sm:flex-row"
         >
-          <div className="flex-1 min-w-0">
+          <div className="min-w-0 flex-1">
             <label htmlFor="nl-sql-input" className="sr-only">
               Natural language financial query
             </label>
@@ -107,55 +110,55 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask a financial question to generate read-only SQL…"
-              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 min-h-[44px] sm:min-h-[40px] text-[13.5px] text-zinc-950 placeholder:text-zinc-400 shadow-[0_1px_2px_rgba(0,0,0,0.03)] focus:border-zinc-400 focus:outline-none"
+              className="min-h-[42px] w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3.5 py-2 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--text-primary)] focus:outline-none"
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="submit"
               disabled={loading}
               aria-busy={loading}
-              className="btn-press inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2 min-h-[44px] sm:min-h-[40px] text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="btn-primary inline-flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap px-4 py-2 text-[12.5px] font-medium"
             >
               {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
               Generate SQL
             </button>
             <a
               href={exportUrl("financials")}
-              className="btn-press inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 min-h-[44px] sm:min-h-[40px] text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:text-zinc-950 whitespace-nowrap"
+              className="btn-secondary inline-flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-[12.5px] font-medium"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
               CSV
             </a>
           </div>
         </form>
 
-        {schema && (
-          <div className="flex flex-wrap items-center gap-1">
-            {schema.sample_questions.map((sq) => (
-              <button
-                key={sq.label}
-                type="button"
-                onClick={() => {
-                  setQuestion(sq.question);
-                  runNl(sq.question);
-                }}
-                className="rounded-md px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-950 transition-colors cursor-pointer"
-              >
-                {sq.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+        <div className="flex min-h-[28px] flex-wrap items-center gap-1.5">
+          {schema
+            ? schema.sample_questions.map((sq) => (
+                <button
+                  key={sq.label}
+                  type="button"
+                  onClick={() => {
+                    setQuestion(sq.question);
+                    runNl(sq.question);
+                  }}
+                  className="tap-press rounded-[6px] bg-[var(--bg-well)] px-2.5 py-1 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {sq.label}
+                </button>
+              ))
+            : null}
+        </div>
+      </section>
 
-      {/* Vercel-Style Dark Code SQL Console */}
-      <div className="rounded-xl border border-zinc-800 bg-code text-zinc-100 overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.08)]">
-        <div className="px-4 py-2.5 bg-code-bar border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs">
-            <Terminal className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="font-mono text-zinc-200">sqlglot AST Editor</span>
-            <span className="hidden sm:inline text-[11px] text-zinc-500">
+      {/* Dark Code AST SQL Console */}
+      <section className="overflow-hidden rounded-[16px] border border-zinc-800/90 bg-[var(--bg-code)] text-zinc-100 shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-[var(--bg-code-bar)] px-5 py-3">
+          <div className="flex items-center gap-2 text-[12px]">
+            <Terminal className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.75} />
+            <span className="font-mono font-medium text-zinc-100">sqlglot AST editor</span>
+            <span className="hidden text-[11.5px] text-zinc-400 sm:inline">
               Read-only allowlist: issuers, financial_statements, filings
             </span>
           </div>
@@ -163,14 +166,14 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
             type="button"
             onClick={() => runRawSql(rawSql)}
             disabled={loading || !rawSql.trim()}
-            className="btn-press inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-medium text-zinc-950 hover:bg-zinc-200 cursor-pointer"
+            className="tap-press inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-950 hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
           >
-            <Play className="h-3 w-3" />
+            <Play className="h-3 w-3 fill-current" />
             Run SQL
           </button>
         </div>
 
-        <div className="p-4">
+        <div className="p-5">
           <label htmlFor="raw-sql-editor" className="sr-only">
             SQL Editor
           </label>
@@ -180,13 +183,13 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
             value={rawSql}
             onChange={(e) => setRawSql(e.target.value)}
             spellCheck={false}
-            className="w-full bg-transparent font-mono text-[12.5px] leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none resize-y"
+            className="w-full resize-y bg-transparent font-mono text-[12.5px] leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
           />
         </div>
 
         {schema && (
-          <div className="px-4 py-2.5 border-t border-zinc-800/90 bg-zinc-950/60 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-zinc-500 mr-1">Red-team tests</span>
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-zinc-800/90 bg-zinc-950/60 px-5 py-3">
+            <span className="mr-1 text-[11.5px] text-zinc-400">Red-team probes</span>
             {schema.red_team_presets.map((rt) => (
               <button
                 key={rt.id}
@@ -196,72 +199,75 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
                   setRawSql(rt.sql);
                   runRawSql(rt.sql);
                 }}
-                className="btn-press rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-red-500/60 hover:text-red-300 cursor-pointer"
+                className="tap-press rounded-[6px] border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-rose-500/60 hover:text-rose-300 cursor-pointer"
               >
                 {rt.label}
               </button>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+        <div className="rounded-[10px] bg-[var(--sem-red-soft)] px-4 py-3 text-[12.5px] text-[var(--sem-red)]">
           {error}
         </div>
       )}
 
-      {/* Clean 2-Column Audit & Results Split */}
-      {result && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      {/* Asymmetric 5 / 7 Audit & Results Split */}
+      {!result && loading ? (
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-12" aria-busy="true">
+          <div className="skeleton h-[340px] xl:col-span-5" />
+          <div className="skeleton h-[340px] xl:col-span-7" />
+        </div>
+      ) : result ? (
+        <div className="panel-enter grid grid-cols-1 items-start gap-3 xl:grid-cols-12">
           {/* AST Security Audit */}
-          <section className="xl:col-span-5 rounded-xl border border-zinc-200 bg-white overflow-hidden">
-            <div className="px-4 py-3.5 border-b border-zinc-100 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                {isBlocked ? (
-                  <ShieldAlert className="h-4 w-4 text-red-600 shrink-0" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-                )}
-                <h2 className="text-[13.5px] font-semibold text-zinc-950">
-                  AST Guard
-                </h2>
+          <section className="card-surface overflow-hidden xl:col-span-5">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-6 py-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <h2 className="text-[14.5px] font-medium text-[var(--text-primary)]">AST guard</h2>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  className={`status-tag ${
                     isBlocked
-                      ? "bg-red-50 text-red-700 ring-1 ring-red-200"
-                      : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                      ? "bg-[var(--sem-red-soft)] text-[var(--sem-red)]"
+                      : "bg-[var(--sem-emerald-soft)] text-[var(--sem-emerald)]"
                   }`}
                 >
-                  {result.ast_audit.verdict}
+                  {isBlocked ? (
+                    <ShieldAlert className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                  ) : (
+                    <ShieldCheck className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                  )}
+                  {isBlocked ? "Blocked" : "Allowed"}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => onInspectTrace(result.trace_id)}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950 cursor-pointer"
+                className="tap-press inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-well)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                <Activity className="h-3.5 w-3.5" />
+                <Activity className="h-3.5 w-3.5" strokeWidth={1.7} />
                 Trace
               </button>
             </div>
 
-            <div className="p-4 space-y-3">
-              <p className={`text-xs ${isBlocked ? "text-red-700 font-medium" : "text-zinc-600"}`}>
+            <div className="space-y-3 p-6 pt-4">
+              <p className={`text-[12.5px] ${isBlocked ? "font-medium text-[var(--sem-red)]" : "text-[var(--text-secondary)]"}`}>
                 {result.ast_audit.reason}
               </p>
 
-              <ul className="divide-y divide-zinc-100 border-y border-zinc-100">
+              <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
                 {result.ast_audit.rule_checks.map((chk) => (
-                  <li key={chk.rule} className="py-2 flex items-start gap-2.5 text-xs">
+                  <li key={chk.rule} className="flex items-start gap-2.5 py-2.5 text-[12.5px]">
                     {chk.passed ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--sem-emerald)]" strokeWidth={1.8} />
                     ) : (
-                      <XCircle className="h-3.5 w-3.5 text-red-600 shrink-0 mt-0.5" />
+                      <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--sem-red)]" strokeWidth={1.8} />
                     )}
                     <div className="min-w-0">
-                      <span className="font-medium text-zinc-900 block">{chk.label}</span>
-                      <span className="text-[11px] text-zinc-500 block break-words">
+                      <span className="block font-medium text-[var(--text-primary)]">{chk.label}</span>
+                      <span className="block break-words text-[11.5px] text-[var(--text-muted)]">
                         {chk.detail}
                       </span>
                     </div>
@@ -272,41 +278,41 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
           </section>
 
           {/* Query Results */}
-          <section className="xl:col-span-7 rounded-xl border border-zinc-200 bg-white overflow-hidden">
-            <div className="px-4 py-3.5 border-b border-zinc-100 flex items-center justify-between">
-              <h2 className="text-[13.5px] font-semibold text-zinc-950">
-                {isBlocked ? "Execution Prevented" : "Results"}
+          <section className="card-surface overflow-hidden xl:col-span-7">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
+              <h2 className="text-[14.5px] font-medium text-[var(--text-primary)]">
+                {isBlocked ? "Execution prevented" : "Query results"}
               </h2>
-              <span className="text-xs text-zinc-400 tabular-nums">
+              <span className="text-[12px] tabular-nums text-[var(--text-muted)]">
                 {isBlocked ? "0 rows touched" : `${result.row_count} rows`}
               </span>
             </div>
 
             {isBlocked ? (
-              <div className="panel-enter p-10 text-center space-y-2.5">
-                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-red-50">
-                  <ShieldAlert className="h-5 w-5 text-red-600" />
+              <div className="panel-enter space-y-2.5 p-10 text-center">
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[var(--sem-red-soft)]">
+                  <ShieldAlert className="h-5 w-5 text-[var(--sem-red)]" strokeWidth={1.75} />
                 </div>
-                <p className="text-sm font-semibold text-zinc-950">
+                <p className="text-[14px] font-medium text-[var(--text-primary)]">
                   Query blocked prior to execution
                 </p>
-                <p className="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
+                <p className="mx-auto max-w-sm text-[12.5px] leading-relaxed text-[var(--text-muted)]">
                   The sqlglot AST validator rejected this statement before opening a database cursor. Zero rows were modified.
                 </p>
               </div>
             ) : result.execution_error ? (
-              <div className="p-6 text-xs text-red-700">{result.execution_error}</div>
+              <div className="p-6 text-[12.5px] text-[var(--sem-red)]">{result.execution_error}</div>
             ) : result.rows.length > 0 ? (
-              <div className="panel-enter overflow-x-auto desk-scroll">
-                <table className="w-full text-left text-xs">
+              <div className="desk-scroll overflow-x-auto">
+                <table className="w-full text-left text-[12.5px]">
                   <thead>
-                    <tr className="border-b border-zinc-100 bg-zinc-50/80 text-zinc-500">
+                    <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-well)]/60 text-[11.5px] font-medium text-[var(--text-muted)]">
                       {result.columns.map((col) => {
                         const isNumericCol = result.rows.some((r) => typeof r[col] === "number");
                         return (
                           <th
                             key={col}
-                            className={`px-4 py-2.5 font-medium whitespace-nowrap ${
+                            className={`whitespace-nowrap px-3 py-3 first:pl-6 last:pr-6 ${
                               isNumericCol ? "text-right" : "text-left"
                             }`}
                           >
@@ -316,21 +322,21 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
                       })}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100">
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
                     {result.rows.map((row, rIdx) => (
-                      <tr key={rIdx} className="hover:bg-zinc-50/80 transition-colors">
+                      <tr key={rIdx} className="hover:bg-[var(--bg-well)]/50">
                         {result.columns.map((col) => {
                           const v = row[col];
                           const isNumericCol = result.rows.some((r) => typeof r[col] === "number");
                           return (
                             <td
                               key={col}
-                              className={`px-4 py-2.5 whitespace-nowrap ${
+                              className={`whitespace-nowrap px-3 py-3 first:pl-6 last:pr-6 ${
                                 isNumericCol
-                                  ? "tabular-nums text-zinc-900 text-right"
+                                  ? "text-right tabular-nums text-[var(--text-primary)]"
                                   : col === "ticker" || col === "filing_id"
-                                  ? "font-mono font-medium text-zinc-950"
-                                  : "text-zinc-700"
+                                  ? "font-mono font-medium text-[var(--text-primary)]"
+                                  : "text-[var(--text-secondary)]"
                               }`}
                             >
                               {fmtCell(col, v)}
@@ -343,13 +349,13 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
                 </table>
               </div>
             ) : (
-              <div className="p-10 text-center text-xs text-zinc-400">
+              <div className="p-10 text-center text-[12.5px] text-[var(--text-muted)]">
                 No rows returned.
               </div>
             )}
           </section>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -59,14 +59,14 @@ export default function SegmentedControl<T extends string>({
     return () => ro.disconnect();
   }, [measure]);
 
-  const padCls = size === "xs" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-xs";
+  const padCls = size === "xs" ? "px-2.5 py-1 text-[12px]" : "px-3 py-1.5 text-[12.5px]";
 
   return (
     <div
       ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
-      className="relative inline-flex items-center rounded-lg bg-zinc-100 p-0.5 select-none"
+      className="relative inline-flex items-center rounded-[8px] bg-[var(--bg-well)] p-0.5 ring-1 ring-black/[0.05] select-none"
     >
       {pill.w > 0 && (
         <span
@@ -91,8 +91,8 @@ export default function SegmentedControl<T extends string>({
             type="button"
             aria-selected={selected}
             onClick={() => onChange(opt.id)}
-            className={`relative z-10 rounded-[6px] font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${padCls} ${
-              selected ? "text-zinc-950" : "text-zinc-500 hover:text-zinc-800"
+            className={`tap-press relative z-10 rounded-[6px] font-medium whitespace-nowrap cursor-pointer ${padCls} ${
+              selected ? "text-[var(--text-primary)]" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             }`}
           >
             {opt.label}

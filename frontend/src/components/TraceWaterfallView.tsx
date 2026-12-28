@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CheckCircle2, Download, RefreshCw, ShieldAlert } from "lucide-react";
 
 import { apiGet, exportUrl, fmtMs, fmtPct } from "@/lib/api";
 import type { TraceRun, TraceSpan, TracesListResponse } from "@/lib/types";
 import SegmentedControl from "@/components/SegmentedControl";
+import { HatchedProgressBar, MicroTickSparkline } from "@/components/MicroCharts";
 
 interface Props {
   initialTraceId: string | null;
@@ -20,12 +21,12 @@ const MODULE_OPTIONS = [
 ] as const;
 
 function spanBarColor(name: string, status: string): string {
-  if (status === "BLOCKED" || status === "ERROR") return "#DC2626";
+  if (status === "BLOCKED" || status === "ERROR") return "#BE123C";
   if (name.includes("retrieval")) return "#09090B";
-  if (name.includes("ast") || name.includes("guard")) return "#2563EB";
-  if (name.includes("synthesis") || name.includes("judge")) return "#059669";
-  if (name.includes("sql") || name.includes("exec")) return "#D97706";
-  return "#71717A";
+  if (name.includes("ast") || name.includes("guard")) return "#1D4ED8";
+  if (name.includes("synthesis") || name.includes("judge")) return "#047857";
+  if (name.includes("sql") || name.includes("exec")) return "#B45309";
+  return "#64748B";
 }
 
 export default function TraceWaterfallView({ initialTraceId }: Props) {
@@ -82,9 +83,20 @@ export default function TraceWaterfallView({ initialTraceId }: Props) {
 
   const totalDuration = Math.max(detail?.total_latency_ms || 1, 0.5);
 
+  const latencyTicks = useMemo(() => {
+    const traces = data?.traces || [];
+    if (traces.length === 0) return [10, 20, 15, 30];
+    return [...traces]
+      .slice(0, 18)
+      .reverse()
+      .map((t) => Math.max(0.5, t.total_latency_ms));
+  }, [data]);
+
+  const okTraces = data ? Math.max(0, data.summary.total_traces - data.summary.blocked_count) : 0;
+
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 sm:px-6 py-6 space-y-5">
-      {/* Controls */}
+    <div className="mx-auto w-full max-w-[1320px] space-y-4 px-4 py-6 sm:px-6">
+      {/* Filter & Export Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           options={MODULE_OPTIONS}
@@ -97,107 +109,160 @@ export default function TraceWaterfallView({ initialTraceId }: Props) {
         <div className="flex items-center gap-2">
           <a
             href={exportUrl("traces")}
-            className="btn-press inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:text-zinc-950"
+            className="btn-secondary inline-flex h-9 items-center gap-1.5 px-3 text-[12px] font-medium"
           >
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
             Export CSV
           </a>
           <button
             type="button"
             onClick={loadList}
-            className="btn-press inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:text-zinc-950 cursor-pointer"
+            className="btn-secondary inline-flex h-9 items-center gap-1.5 px-3 text-[12px] font-medium"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.7} />
             Refresh
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+        <div className="rounded-[10px] bg-[var(--sem-red-soft)] px-4 py-3 text-[12.5px] text-[var(--sem-red)]">
           {error}
         </div>
       )}
 
-      {/* Unified Telemetry Strip */}
-      {data && (
-        <div className="rounded-xl border border-zinc-200 bg-white grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-zinc-100">
-          <div className="px-4 py-3.5">
-            <span className="text-xs text-zinc-500 block">Traces</span>
-            <span className="text-xl font-semibold tracking-tight tabular-nums block mt-0.5">
-              {data.summary.total_traces}
-            </span>
-          </div>
-          <div className="px-4 py-3.5">
-            <span className="text-xs text-zinc-500 block">p50 latency</span>
-            <span className="text-xl font-semibold tracking-tight tabular-nums block mt-0.5">
-              {fmtMs(data.summary.p50_latency_ms)}
-            </span>
-          </div>
-          <div className="px-4 py-3.5">
-            <span className="text-xs text-zinc-500 block">p95 latency</span>
-            <span className="text-xl font-semibold tracking-tight tabular-nums block mt-0.5">
-              {fmtMs(data.summary.p95_latency_ms)}
-            </span>
-          </div>
-          <div className="px-4 py-3.5">
-            <span className="text-xs text-zinc-500 block">Avg faithfulness</span>
-            <span className="text-xl font-semibold tracking-tight text-emerald-600 tabular-nums block mt-0.5">
-              {fmtPct(data.summary.avg_faithfulness * 100, 1)}
-            </span>
-          </div>
-          <div className="px-4 py-3.5 col-span-2 lg:col-span-1">
-            <span className="text-xs text-zinc-500 block">Blocked SQL</span>
-            <span className="text-xl font-semibold tracking-tight text-red-600 tabular-nums block mt-0.5">
-              {data.summary.blocked_count}
-            </span>
-          </div>
+      {/* Asymmetric Telemetry Bento (replaces flat 5-box equal strip) */}
+      {loading && !data ? (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12" aria-busy="true">
+          <div className="skeleton h-[154px] lg:col-span-5" />
+          <div className="skeleton h-[154px] lg:col-span-7" />
         </div>
-      )}
+      ) : data ? (
+        <section className="grid grid-cols-1 gap-3 lg:grid-cols-12" aria-label="Telemetry overview">
+          {/* Focal Latency Card + Real Trace Latency Sparkline */}
+          <div className="card-surface flex flex-col justify-between p-6 lg:col-span-5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[12px] font-medium text-[var(--text-muted)]">
+                  Median trace latency (p50)
+                </span>
+                <div className="mt-1.5 flex items-baseline gap-2.5">
+                  <span className="text-[34px] font-light leading-none tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
+                    {fmtMs(data.summary.p50_latency_ms)}
+                  </span>
+                  <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                    p95 {fmtMs(data.summary.p95_latency_ms)}
+                  </span>
+                </div>
+              </div>
+              <span className="status-tag bg-[var(--bg-well)] text-[var(--text-secondary)] tabular-nums">
+                {data.summary.total_traces} traces
+              </span>
+            </div>
+
+            <div className="mt-4">
+              <MicroTickSparkline values={latencyTicks} accentColor="#09090B" height={28} />
+            </div>
+          </div>
+
+          {/* Right Companion Hairline Metrics & Guard Ratio */}
+          <div className="card-surface flex flex-col justify-between lg:col-span-7">
+            <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="p-5">
+                <span className="text-[12px] font-medium text-[var(--text-muted)]">Avg faithfulness</span>
+                <div className="mt-1.5 text-[24px] font-normal tracking-[-0.025em] text-[var(--sem-emerald)] tabular-nums">
+                  {fmtPct(data.summary.avg_faithfulness * 100, 1)}
+                </div>
+                <div className="mt-1 text-[11.5px] text-[var(--text-muted)]">Claim-verified RAG</div>
+              </div>
+
+              <div className="p-5">
+                <span className="text-[12px] font-medium text-[var(--text-muted)]">Allowed runs</span>
+                <div className="mt-1.5 text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums">
+                  {okTraces}
+                </div>
+                <div className="mt-1 text-[11.5px] text-[var(--text-muted)]">Completed spans</div>
+              </div>
+
+              <div className="p-5">
+                <span className="text-[12px] font-medium text-[var(--text-muted)]">Blocked SQL</span>
+                <div className="mt-1.5 text-[24px] font-normal tracking-[-0.025em] text-[var(--sem-red)] tabular-nums">
+                  {data.summary.blocked_count}
+                </div>
+                <div className="mt-1 text-[11.5px] text-[var(--text-muted)]">Rejected by AST</div>
+              </div>
+            </div>
+
+            <div className="border-t border-[var(--border-subtle)] px-5 py-3.5">
+              <HatchedProgressBar
+                segments={[
+                  { ratio: Math.max(1, okTraces), tone: "emerald", label: "Completed traces" },
+                  {
+                    ratio: Math.max(0.5, data.summary.blocked_count),
+                    tone: "hatched-danger",
+                    label: "Blocked hostile SQL",
+                  },
+                ]}
+                height={6}
+              />
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {/* Master-Detail Waterfall */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <section className="xl:col-span-5 rounded-xl border border-zinc-200 bg-white overflow-hidden">
-          <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between">
-            <h2 className="text-[13.5px] font-semibold text-zinc-950">Recent Traces</h2>
-            <span className="text-xs text-zinc-400 tabular-nums">{data?.traces.length || 0}</span>
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-12">
+        <section className="card-surface overflow-hidden xl:col-span-5">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
+            <h2 className="text-[14.5px] font-medium text-[var(--text-primary)]">Recent traces</h2>
+            <span className="text-[12px] tabular-nums text-[var(--text-muted)]">
+              {data?.traces.length || 0}
+            </span>
           </div>
 
-          <div className="divide-y divide-zinc-100 max-h-[560px] overflow-y-auto desk-scroll">
+          <div className="desk-scroll max-h-[560px] divide-y divide-[var(--border-subtle)] overflow-y-auto">
             {loading && !data ? (
-              <div className="p-4 space-y-2.5 animate-pulse">
-                <div className="h-12 bg-zinc-100 rounded-lg" />
-                <div className="h-12 bg-zinc-100 rounded-lg" />
-                <div className="h-12 bg-zinc-100 rounded-lg" />
+              <div className="space-y-2.5 p-4" aria-busy="true">
+                <div className="skeleton h-14 rounded-[10px]" />
+                <div className="skeleton h-14 rounded-[10px]" />
+                <div className="skeleton h-14 rounded-[10px]" />
               </div>
             ) : (
               data?.traces.map((tr) => {
                 const selected = tr.trace_id === selectedTraceId;
+                const blocked = tr.status === "BLOCKED" || tr.status === "ERROR";
                 return (
                   <button
                     key={tr.trace_id}
                     type="button"
                     onClick={() => setSelectedTraceId(tr.trace_id)}
-                    className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
-                      selected ? "bg-zinc-100/90" : "hover:bg-zinc-50"
+                    className={`tap-press w-full px-5 py-3.5 text-left cursor-pointer ${
+                      selected ? "bg-[var(--bg-well)]" : "hover:bg-[var(--bg-well)]/50"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-mono text-[11px] font-medium text-zinc-900">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
                         {tr.module}.{tr.operation}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          tr.status === "BLOCKED" || tr.status === "ERROR"
-                            ? "bg-red-50 text-red-700"
-                            : "bg-emerald-50 text-emerald-700"
+                        className={`status-tag ${
+                          blocked
+                            ? "bg-[var(--sem-red-soft)] text-[var(--sem-red)]"
+                            : "bg-[var(--sem-emerald-soft)] text-[var(--sem-emerald)]"
                         }`}
                       >
+                        {blocked ? (
+                          <ShieldAlert className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                        ) : (
+                          <CheckCircle2 className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                        )}
                         {tr.status}
                       </span>
                     </div>
-                    <p className="text-xs text-zinc-600 truncate">{tr.query_preview}</p>
-                    <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
+                    <p className="truncate text-[12.5px] text-[var(--text-secondary)]">
+                      {tr.query_preview}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-[var(--text-muted)]">
                       <span className="font-mono">{tr.trace_id.slice(0, 12)}</span>
                       <span>{fmtMs(tr.total_latency_ms)}</span>
                     </div>
@@ -208,27 +273,27 @@ export default function TraceWaterfallView({ initialTraceId }: Props) {
           </div>
         </section>
 
-        <section className="xl:col-span-7 rounded-xl border border-zinc-200 bg-white overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+        <section className="card-surface overflow-hidden xl:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-6 py-4">
             <div className="min-w-0">
-              <h2 className="text-[13.5px] font-semibold text-zinc-950">Span Waterfall</h2>
+              <h2 className="text-[14.5px] font-medium text-[var(--text-primary)]">Span waterfall</h2>
               {detail && (
-                <p className="font-mono text-[11px] text-zinc-400 truncate mt-0.5">
+                <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
                   {detail.trace_id}
                 </p>
               )}
             </div>
             {detail && (
-              <span className="text-xs font-semibold text-zinc-900 tabular-nums">
+              <span className="text-[13px] font-medium tabular-nums text-[var(--text-primary)]">
                 {fmtMs(detail.total_latency_ms)}
               </span>
             )}
           </div>
 
           {detail ? (
-            <div key={detail.trace_id} className="panel-enter p-5 space-y-5">
+            <div key={detail.trace_id} className="panel-enter space-y-5 p-6">
               <div>
-                <div className="flex justify-between text-[10.5px] text-zinc-400 tabular-nums pb-2 border-b border-zinc-100">
+                <div className="flex justify-between border-b border-[var(--border-subtle)] pb-2 text-[11px] tabular-nums text-[var(--text-muted)]">
                   <span>0 ms</span>
                   <span>{fmtMs(totalDuration * 0.25)}</span>
                   <span>{fmtMs(totalDuration * 0.5)}</span>
@@ -236,14 +301,14 @@ export default function TraceWaterfallView({ initialTraceId }: Props) {
                   <span>{fmtMs(totalDuration)}</span>
                 </div>
 
-                <div className="relative py-3 space-y-2">
+                <div className="relative space-y-2 py-3">
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 grid grid-cols-4"
                   >
-                    <div className="border-r border-dashed border-zinc-100" />
-                    <div className="border-r border-dashed border-zinc-100" />
-                    <div className="border-r border-dashed border-zinc-100" />
+                    <div className="border-r border-dashed border-[var(--border-subtle)]" />
+                    <div className="border-r border-dashed border-[var(--border-subtle)]" />
+                    <div className="border-r border-dashed border-[var(--border-subtle)]" />
                     <div />
                   </div>
 
@@ -262,23 +327,27 @@ export default function TraceWaterfallView({ initialTraceId }: Props) {
                         key={sp.span_id}
                         type="button"
                         onClick={() => setActiveSpan(sp)}
-                        className={`relative z-10 w-full text-left rounded-lg px-2.5 py-2 transition-colors cursor-pointer ${
-                          isActive ? "bg-zinc-100 ring-1 ring-zinc-200" : "hover:bg-zinc-50"
+                        className={`tap-press relative z-10 w-full rounded-[8px] px-3 py-2 text-left cursor-pointer ${
+                          isActive
+                            ? "bg-[var(--bg-well)] ring-1 ring-black/[0.08]"
+                            : "hover:bg-[var(--bg-well)]/60"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+                        <div className="mb-1.5 flex items-center justify-between gap-2 text-[12px]">
                           <span
-                            className={`font-mono text-[11.5px] truncate ${
-                              isRoot ? "font-semibold text-zinc-950" : "pl-3 text-zinc-600"
+                            className={`truncate font-mono text-[11.5px] ${
+                              isRoot
+                                ? "font-medium text-[var(--text-primary)]"
+                                : "pl-3 text-[var(--text-secondary)]"
                             }`}
                           >
                             {isRoot ? sp.name : `└ ${sp.name}`}
                           </span>
-                          <span className="text-[11px] text-zinc-500 tabular-nums shrink-0">
+                          <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--text-muted)]">
                             {fmtMs(sp.duration_ms)}
                           </span>
                         </div>
-                        <div className="relative h-2 w-full rounded-full bg-zinc-100 overflow-hidden">
+                        <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                           <div
                             className="bar-enter absolute top-0 bottom-0 rounded-full"
                             style={{
@@ -294,37 +363,43 @@ export default function TraceWaterfallView({ initialTraceId }: Props) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4 pt-3 border-t border-zinc-100 text-xs tabular-nums">
+              <div className="grid grid-cols-3 gap-4 border-t border-[var(--border-subtle)] pt-4 text-[12.5px] tabular-nums">
                 <div>
-                  <span className="text-zinc-400 block text-[11px]">Input tokens</span>
-                  <span className="font-semibold text-zinc-900">{detail.input_tokens}</span>
+                  <span className="block text-[11px] text-[var(--text-muted)]">Input tokens</span>
+                  <span className="mt-0.5 block font-medium text-[var(--text-primary)]">
+                    {detail.input_tokens}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-zinc-400 block text-[11px]">Output tokens</span>
-                  <span className="font-semibold text-zinc-900">{detail.output_tokens}</span>
+                  <span className="block text-[11px] text-[var(--text-muted)]">Output tokens</span>
+                  <span className="mt-0.5 block font-medium text-[var(--text-primary)]">
+                    {detail.output_tokens}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-zinc-400 block text-[11px]">Estimated cost</span>
-                  <span className="font-semibold text-zinc-900">${detail.est_cost_usd.toFixed(6)}</span>
+                  <span className="block text-[11px] text-[var(--text-muted)]">Estimated cost</span>
+                  <span className="mt-0.5 block font-medium text-[var(--text-primary)]">
+                    ${detail.est_cost_usd.toFixed(6)}
+                  </span>
                 </div>
               </div>
 
               {activeSpan && (
-                <div className="rounded-lg border border-zinc-800 bg-code text-zinc-100 overflow-hidden">
-                  <div className="px-3.5 py-2 bg-code-bar border-b border-zinc-800 flex items-center justify-between text-[11px] font-mono">
+                <div className="overflow-hidden rounded-[10px] border border-zinc-800 bg-[var(--bg-code)] text-zinc-100">
+                  <div className="flex items-center justify-between border-b border-zinc-800 bg-[var(--bg-code-bar)] px-4 py-2 font-mono text-[11px]">
                     <span className="text-zinc-200">{activeSpan.name}</span>
-                    <span className="text-zinc-500 tabular-nums">
+                    <span className="tabular-nums text-zinc-400">
                       +{fmtMs(activeSpan.start_offset_ms)} ({fmtMs(activeSpan.duration_ms)})
                     </span>
                   </div>
-                  <pre className="p-3.5 font-mono text-[11.5px] leading-relaxed text-zinc-200 overflow-x-auto desk-scroll">
+                  <pre className="desk-scroll overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-zinc-200">
                     {JSON.stringify(activeSpan.attributes, null, 2)}
                   </pre>
                 </div>
               )}
             </div>
           ) : (
-            <div className="p-10 text-center text-xs text-zinc-400">
+            <div className="p-10 text-center text-[12.5px] text-[var(--text-muted)]">
               Select a trace to inspect its spans.
             </div>
           )}
