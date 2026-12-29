@@ -16,8 +16,9 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
     gemini_embed_model: str = "text-embedding-004"
+    disable_docs: bool = False
     cors_origins: str = "http://localhost:3002,http://127.0.0.1:3002"
-    cors_origin_regex: str = r""
+    cors_origin_regex: str = r"^https://ai-researchops(-sagittarius2|-[a-z0-9]+-sagittarius2)?\.vercel\.app$"
 
     @property
     def is_postgres(self) -> bool:

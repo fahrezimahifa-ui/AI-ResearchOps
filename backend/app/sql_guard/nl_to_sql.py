@@ -213,9 +213,14 @@ def generate_sql_from_question(question: str) -> tuple[str, str]:
             "Return ONLY raw SQL with no markdown fences or explanation.\n"
             f"Question: {question}"
         )
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
         try:
-            resp = httpx.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=12.0)
+            resp = httpx.post(
+                url,
+                headers={"x-goog-api-key": api_key},
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=12.0,
+            )
             resp.raise_for_status()
             raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
             cleaned = re.sub(r"^```sql\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()

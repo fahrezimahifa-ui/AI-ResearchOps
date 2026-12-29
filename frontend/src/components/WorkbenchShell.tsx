@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -19,10 +20,35 @@ import {
 import { apiGet } from "@/lib/api";
 import type { Issuer, OverviewData, TabId } from "@/lib/types";
 import RagCopilotView from "@/components/RagCopilotView";
-import TextToSqlView from "@/components/TextToSqlView";
-import EvalHarnessView from "@/components/EvalHarnessView";
-import TraceWaterfallView from "@/components/TraceWaterfallView";
-import EventStudyView from "@/components/EventStudyView";
+import SegmentedControl from "@/components/SegmentedControl";
+
+function ViewLoadingSkeleton() {
+  return (
+    <div className="mx-auto w-full max-w-[1320px] space-y-4 px-4 py-6 sm:px-6" aria-busy="true">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        <div className="skeleton h-[180px] lg:col-span-5" />
+        <div className="skeleton h-[180px] lg:col-span-7" />
+      </div>
+      <div className="skeleton h-[340px]" />
+    </div>
+  );
+}
+
+const loadSqlView = () => import("@/components/TextToSqlView");
+const loadEvalView = () => import("@/components/EvalHarnessView");
+const loadTraceView = () => import("@/components/TraceWaterfallView");
+const loadEventView = () => import("@/components/EventStudyView");
+
+const TextToSqlView = dynamic(loadSqlView, { loading: ViewLoadingSkeleton });
+const EvalHarnessView = dynamic(loadEvalView, { loading: ViewLoadingSkeleton });
+const TraceWaterfallView = dynamic(loadTraceView, { loading: ViewLoadingSkeleton });
+const EventStudyView = dynamic(loadEventView, { loading: ViewLoadingSkeleton });
+
+const RAIL_MARKET_OPTIONS = [
+  { id: "ALL", label: "All" },
+  { id: "US", label: "US" },
+  { id: "IDX", label: "IDX" },
+] as const;
 
 interface FilingMeta {
   ticker: string;
@@ -167,6 +193,13 @@ export default function WorkbenchShell() {
 
   const activeNav = ALL_NAV.find((n) => n.id === activeTab) ?? RESEARCH_ITEM;
 
+  const preloadTab = useCallback((id: TabId) => {
+    if (id === "sql") void loadSqlView();
+    else if (id === "eval") void loadEvalView();
+    else if (id === "traces") void loadTraceView();
+    else if (id === "event-study") void loadEventView();
+  }, []);
+
   const renderNavButton = (item: NavItem, isMobile: boolean, isTreeChild = false) => {
     const Icon = item.icon;
     const isActive = activeTab === item.id;
@@ -185,6 +218,8 @@ export default function WorkbenchShell() {
         data-tab={item.id}
         title={isCompact ? item.label : undefined}
         aria-current={isActive ? "page" : undefined}
+        onMouseEnter={() => preloadTab(item.id)}
+        onFocus={() => preloadTab(item.id)}
         onClick={() => {
           setActiveTab(item.id);
           if (isMobile) setMobileMenuOpen(false);
@@ -307,20 +342,21 @@ export default function WorkbenchShell() {
                     setOpenGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))
                   }
                   aria-expanded={isOpen}
-                  className="flex w-full items-center gap-1.5 px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  className="tap-press flex w-full items-center gap-1.5 rounded-[6px] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <span>{group.title}</span>
-                  {isOpen ? (
-                    <ChevronDown className="h-3 w-3 opacity-75" strokeWidth={1.8} />
-                  ) : (
-                    <ChevronRight className="h-3 w-3 opacity-75" strokeWidth={1.8} />
-                  )}
+                  <ChevronDown
+                    className={`chevron-rot h-3 w-3 opacity-75 ${isOpen ? "rotate-0" : "-rotate-90"}`}
+                    strokeWidth={1.8}
+                  />
                 </button>
-                {isOpen && (
-                  <div className="panel-enter ml-3.5 border-l border-black/[0.08] pl-2 space-y-0.5">
-                    {group.items.map((item) => renderNavButton(item, isMobile, true))}
+                <div className="collapse-grid" data-open={isOpen ? "true" : "false"}>
+                  <div className="collapse-inner">
+                    <div className="ml-3.5 border-l border-black/[0.08] py-0.5 pl-2 space-y-0.5">
+                      {group.items.map((item) => renderNavButton(item, isMobile, true))}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           })}
@@ -331,25 +367,16 @@ export default function WorkbenchShell() {
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-3">
               <span className="text-[11.5px] font-medium text-[var(--text-muted)]">Issuers</span>
-              <div className="inline-flex items-center gap-0.5 rounded-[6px] bg-black/[0.04] p-0.5 text-[11px]">
-                {(["ALL", "US", "IDX"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setRailMarket(m)}
-                    className={`tap-press rounded-[4px] px-1.5 py-0.5 font-medium cursor-pointer ${
-                      railMarket === m
-                        ? "bg-white text-[var(--text-primary)] shadow-2xs"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {m === "ALL" ? "All" : m}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                options={RAIL_MARKET_OPTIONS}
+                value={railMarket}
+                onChange={setRailMarket}
+                ariaLabel="Filter issuers by market"
+                size="xs"
+              />
             </div>
 
-            <div className="desk-scroll flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+            <div key={railMarket} className="panel-enter desk-scroll flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
               {railIssuers.map((iss) => {
                 const tone = latestToneByTicker[iss.ticker]?.sentiment_polarity ?? 0;
                 const active = focusedTicker === iss.ticker && activeTab === "rag";
@@ -410,14 +437,16 @@ export default function WorkbenchShell() {
 
   return (
     <div className="flex min-h-screen w-full overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Desktop Collapsible Sidebar */}
-      <aside
-        className={`hidden shrink-0 border-r border-[var(--border-subtle)] lg:sticky lg:top-0 lg:block lg:h-screen transition-[width] duration-150 ${
+      {/* Desktop Full-Height Rail Column + Viewport-Sticky Nested Scroll Sidebar */}
+      <div
+        className={`sidebar-rail hidden shrink-0 self-stretch border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] lg:block ${
           collapsed ? "w-[68px]" : "w-[236px]"
         }`}
       >
-        {renderSidebar(false)}
-      </aside>
+        <aside className="sticky top-0 flex h-[100dvh] flex-col overflow-hidden">
+          {renderSidebar(false)}
+        </aside>
+      </div>
 
       {/* Mobile & Tablet Drawer */}
       {mobileMenuOpen && (
@@ -446,7 +475,7 @@ export default function WorkbenchShell() {
             >
               <Menu className="h-5 w-5" strokeWidth={1.7} />
             </button>
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            <nav key={activeTab} aria-label="Breadcrumb" className="value-swap flex min-w-0 items-center gap-1.5 text-[13px]">
               <span className="hidden text-[var(--text-muted)] sm:inline">{activeNav.section}</span>
               <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]/70 sm:inline" strokeWidth={1.7} />
               <h1 className="truncate font-medium tracking-[-0.01em] text-[var(--text-primary)]">

@@ -217,7 +217,7 @@ export default function EvalHarnessView({ onInspectTrace, onDataMutated }: Props
                 </span>
               </div>
 
-              <div className="mt-2 flex items-baseline gap-2.5">
+              <div key={data?.run_id ?? "eval"} className="value-swap mt-2 flex items-baseline gap-2.5">
                 <span className="text-[38px] font-light leading-none tracking-[-0.035em] text-[var(--text-primary)] tabular-nums">
                   {fmtPct(s.pass_rate_pct, 1)}
                 </span>
@@ -341,7 +341,7 @@ export default function EvalHarnessView({ onInspectTrace, onDataMutated }: Props
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
-                  <Bar dataKey="BM25" fill="#CBD5E1" radius={[4, 4, 0, 0]} maxBarSize={42}>
+                  <Bar dataKey="BM25" fill="#CBD5E1" radius={[4, 4, 0, 0]} maxBarSize={42} animationDuration={260} animationEasing="ease-out">
                     {!isNarrow && (
                       <LabelList
                         dataKey="BM25"
@@ -351,7 +351,7 @@ export default function EvalHarnessView({ onInspectTrace, onDataMutated }: Props
                       />
                     )}
                   </Bar>
-                  <Bar dataKey="Dense" fill="#64748B" radius={[4, 4, 0, 0]} maxBarSize={42}>
+                  <Bar dataKey="Dense" fill="#64748B" radius={[4, 4, 0, 0]} maxBarSize={42} animationDuration={260} animationEasing="ease-out">
                     {!isNarrow && (
                       <LabelList
                         dataKey="Dense"
@@ -361,7 +361,7 @@ export default function EvalHarnessView({ onInspectTrace, onDataMutated }: Props
                       />
                     )}
                   </Bar>
-                  <Bar dataKey="Hybrid RRF" fill="#09090B" radius={[4, 4, 0, 0]} maxBarSize={42}>
+                  <Bar dataKey="Hybrid RRF" fill="#09090B" radius={[4, 4, 0, 0]} maxBarSize={42} animationDuration={260} animationEasing="ease-out">
                     <LabelList
                       dataKey="Hybrid RRF"
                       position="top"

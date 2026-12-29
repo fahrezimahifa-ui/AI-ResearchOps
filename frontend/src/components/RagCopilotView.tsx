@@ -284,7 +284,12 @@ export default function RagCopilotView({
                 ))}
               </div>
             ) : citedChunks.length > 0 ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div
+                key={result?.trace_id ?? "sources"}
+                className={`panel-enter grid grid-cols-2 gap-3 sm:grid-cols-4 transition-opacity duration-150 ${
+                  loading ? "opacity-65" : "opacity-100"
+                }`}
+              >
                 {citedChunks.map((chunk, idx) => {
                   const selected = activeChunk?.chunk_id === chunk.chunk_id;
                   return (
@@ -337,7 +342,12 @@ export default function RagCopilotView({
                 <div className="skeleton h-4 w-2/3 rounded-[6px]" />
               </div>
             ) : result && result.grounding.claims.length > 0 ? (
-              <div className="panel-enter space-y-4">
+              <div
+                key={result.trace_id}
+                className={`panel-enter space-y-4 transition-opacity duration-150 ${
+                  loading ? "opacity-65" : "opacity-100"
+                }`}
+              >
                 {result.grounding.claims.map((claim, idx) => {
                   const num = indexByChunkId.get(claim.chunk_id) || idx + 1;
                   const isActive = activeChunk?.chunk_id === claim.chunk_id;
@@ -386,14 +396,13 @@ export default function RagCopilotView({
                   <button
                     type="button"
                     onClick={() => setShowRankTable((v) => !v)}
+                    aria-expanded={showRankTable}
                     className="tap-press inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-well)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <span>Rank fusion</span>
-                    {showRankTable ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    )}
+                    <ChevronDown
+                      className={`chevron-rot h-3.5 w-3.5 ${showRankTable ? "rotate-180" : "rotate-0"}`}
+                    />
                   </button>
                   <button
                     type="button"

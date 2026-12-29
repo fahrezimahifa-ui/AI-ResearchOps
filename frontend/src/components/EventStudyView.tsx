@@ -175,7 +175,7 @@ export default function EventStudyView({ onOpenInRag }: Props) {
                 </span>
               </div>
 
-              <div className="mt-2 flex items-baseline gap-2.5">
+              <div key={`${market}-${windowLen}`} className="value-swap mt-2 flex items-baseline gap-2.5">
                 <span
                   className={`text-[38px] font-light leading-none tracking-[-0.035em] tabular-nums ${
                     st.long_short_spread_pct >= 0 ? "text-[var(--sem-emerald)]" : "text-[var(--sem-red)]"
@@ -306,9 +306,9 @@ export default function EventStudyView({ onOpenInRag }: Props) {
                   )}
                   <Tooltip content={<ScatterTooltip />} cursor={{ strokeDasharray: "3 3" }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Scatter name="Top Tone" data={scatterTop} fill="#047857" />
-                  <Scatter name="Mid Tone" data={scatterMid} fill="#64748B" />
-                  <Scatter name="Bottom Tone" data={scatterBot} fill="#BE123C" />
+                  <Scatter name="Top Tone" data={scatterTop} fill="#047857" animationDuration={260} animationEasing="ease-out" />
+                  <Scatter name="Mid Tone" data={scatterMid} fill="#64748B" animationDuration={260} animationEasing="ease-out" />
+                  <Scatter name="Bottom Tone" data={scatterBot} fill="#BE123C" animationDuration={260} animationEasing="ease-out" />
                 </ScatterChart>
               </ResponsiveContainer>
             )}
@@ -352,9 +352,9 @@ export default function EventStudyView({ onOpenInRag }: Props) {
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Line type="monotone" dataKey="top_tone_car_pct" name="Top Tone" stroke="#047857" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="all_filings_car_pct" name="All Filings" stroke="#94A3B8" strokeWidth={1.5} strokeDasharray="4 4" dot={false} />
-                  <Line type="monotone" dataKey="bottom_tone_car_pct" name="Bottom Tone" stroke="#BE123C" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="top_tone_car_pct" name="Top Tone" stroke="#047857" strokeWidth={2} dot={false} animationDuration={260} animationEasing="ease-out" />
+                  <Line type="monotone" dataKey="all_filings_car_pct" name="All Filings" stroke="#94A3B8" strokeWidth={1.5} strokeDasharray="4 4" dot={false} animationDuration={260} animationEasing="ease-out" />
+                  <Line type="monotone" dataKey="bottom_tone_car_pct" name="Bottom Tone" stroke="#BE123C" strokeWidth={2} dot={false} animationDuration={260} animationEasing="ease-out" />
                 </LineChart>
               </ResponsiveContainer>
             )}
@@ -386,9 +386,9 @@ export default function EventStudyView({ onOpenInRag }: Props) {
                 <th className="px-6 py-3 text-right">Research</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums">
+            <tbody key={`${market}-${windowLen}`} className="panel-enter divide-y divide-[var(--border-subtle)] tabular-nums">
               {data?.filings.map((f) => (
-                <tr key={f.filing_id} className="hover:bg-[var(--bg-well)]/50">
+                <tr key={f.filing_id} className="interactive-row hover:bg-[var(--bg-well)]/50">
                   <td className="whitespace-nowrap px-6 py-3">
                     <span className="font-mono font-medium text-[var(--text-primary)]">{f.ticker}</span>{" "}
                     <span className="text-[var(--text-muted)]">{f.fiscal_period}</span>

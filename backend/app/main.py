@@ -3,13 +3,14 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
 import numpy as np
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -21,9 +22,12 @@ from app.eval.runner import run_golden_evaluation
 from app.quant.event_study import compute_event_study
 from app.rag.retriever import HybridRetriever
 from app.rag.synthesizer import synthesize_and_verify
+from app.security import SecurityHeadersAndBodyLimitMiddleware, csv_safe_cell, enforce_rate_limit
 from app.sql_guard.ast_guard import ALLOWLISTED_TABLES, validate_and_rewrite_sql
 from app.sql_guard.nl_to_sql import RED_TEAM_PRESETS, SAMPLE_QUESTIONS, SCHEMA_DESCRIPTION, generate_sql_from_question
 from app.telemetry.tracer import TraceContext
+
+logger = logging.getLogger("airesearchops.api")
 
 
 def _bootstrap_initial_telemetry(db: Session) -> None:
@@ -93,24 +97,34 @@ app = FastAPI(
     version="1.0.0",
     description="Governed Financial RAG, sqlglot Text-to-SQL, Automated Eval Harness, OTel Trace Waterfall & Filing Event Study API.",
     lifespan=lifespan,
+    docs_url=None if settings.disable_docs else "/docs",
+    redoc_url=None if settings.disable_docs else "/redoc",
+    openapi_url=None if settings.disable_docs else "/openapi.json",
 )
 
+app.add_middleware(SecurityHeadersAndBodyLimitMiddleware)
 cors_kwargs: dict[str, Any] = {
     "allow_origins": settings.parsed_cors_origins,
-    "allow_credentials": True,
-    "allow_methods": ["*"],
-    "allow_headers": ["*"],
+    "allow_credentials": False,
+    "allow_methods": ["GET", "POST", "OPTIONS"],
+    "allow_headers": ["Content-Type", "Accept"],
 }
 if settings.cors_origin_regex:
     cors_kwargs["allow_origin_regex"] = settings.cors_origin_regex
 app.add_middleware(CORSMiddleware, **cors_kwargs)
 
 
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled AI-ResearchOps API exception: %s", exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error."})
+
+
 class RagQueryRequest(BaseModel):
     query: str = Field(..., min_length=2, max_length=600)
     mode: str = Field(default="hybrid", pattern="^(hybrid|bm25|dense)$")
-    ticker: str | None = None
-    market: str | None = None
+    ticker: str | None = Field(default=None, max_length=16, pattern=r"^[A-Za-z0-9._-]{1,16}$")
+    market: str | None = Field(default=None, pattern="^(ALL|US|IDX|all|us|idx)$")
     top_k: int = Field(default=5, ge=1, le=10)
 
 
@@ -283,7 +297,8 @@ def get_filing_chunks(filing_id: str, db: Session = Depends(get_db)) -> dict[str
 
 
 @app.post("/api/rag/query")
-def rag_query(req: RagQueryRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+def rag_query(req: RagQueryRequest, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    enforce_rate_limit(request, "rag_query", limit=45, window_sec=60)
     tracer = TraceContext("rag", f"{req.mode}_query", req.query)
     retriever = HybridRetriever(db)
 
@@ -357,7 +372,8 @@ def sql_schema() -> dict[str, Any]:
 
 
 @app.post("/api/sql/query")
-def sql_query(req: SqlQueryRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+def sql_query(req: SqlQueryRequest, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    enforce_rate_limit(request, "sql_query", limit=45, window_sec=60)
     if not req.question and not req.raw_sql:
         raise HTTPException(status_code=422, detail="Provide either question or raw_sql.")
 
@@ -398,7 +414,8 @@ def sql_query(req: SqlQueryRequest, db: Session = Depends(get_db)) -> dict[str, 
                     rows_out = [dict(zip(columns, row)) for row in fetched]
                     sp_ex["rows_returned"] = len(rows_out)
             except Exception as exc:
-                exec_error = str(exc)
+                logger.warning("Read-only SQL execution error: %s", exc)
+                exec_error = "Query execution failed (invalid column/syntax or execution budget exceeded)."
                 sp_ex["error"] = exec_error
                 sp_ex["_span_status"] = "ERROR"
                 tracer.status = "ERROR"
@@ -438,7 +455,8 @@ def get_latest_eval(db: Session = Depends(get_db)) -> dict[str, Any]:
 
 
 @app.post("/api/eval/run")
-def trigger_eval_run(db: Session = Depends(get_db)) -> dict[str, Any]:
+def trigger_eval_run(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    enforce_rate_limit(request, "eval_run", limit=6, window_sec=60)
     return run_golden_evaluation(db, record_trace=True)
 
 
@@ -485,8 +503,20 @@ def event_study(
     return compute_event_study(db, market=market, window=window)
 
 
+ALLOWED_EXPORT_DATASETS: dict[str, str] = {
+    "financials": "airesearchops_financials.csv",
+    "event_study": "airesearchops_event_study.csv",
+    "eval_cases": "airesearchops_eval_cases.csv",
+    "traces": "airesearchops_traces.csv",
+}
+
+
 @app.get("/api/exports/{dataset}.csv")
 def export_csv(dataset: str, db: Session = Depends(get_db)):
+    filename = ALLOWED_EXPORT_DATASETS.get(dataset)
+    if filename is None:
+        raise HTTPException(status_code=404, detail="Unknown export dataset.")
+
     buf = io.StringIO()
     writer = csv.writer(buf)
 
@@ -505,7 +535,7 @@ def export_csv(dataset: str, db: Session = Depends(get_db)):
         ])
         for s, i in rows:
             writer.writerow([
-                s.ticker, i.company_name, i.market, i.sector, s.fiscal_year, s.revenue_usd_m,
+                csv_safe_cell(s.ticker), csv_safe_cell(i.company_name), csv_safe_cell(i.market), csv_safe_cell(i.sector), s.fiscal_year, s.revenue_usd_m,
                 s.operating_income_usd_m, s.net_income_usd_m, s.free_cash_flow_usd_m,
                 s.total_debt_usd_m, s.cash_usd_m, s.operating_margin_pct, s.roe_pct,
                 s.pe_ratio, s.pb_ratio, s.dividend_yield_pct, s.revenue_yoy_pct,
@@ -519,27 +549,28 @@ def export_csv(dataset: str, db: Session = Depends(get_db)):
         ])
         for f in study["filings"]:
             writer.writerow([
-                f["filing_id"], f["ticker"], f["market"], f["fiscal_period"], f["filing_date"],
+                csv_safe_cell(f["filing_id"]), csv_safe_cell(f["ticker"]), csv_safe_cell(f["market"]), csv_safe_cell(f["fiscal_period"]), csv_safe_cell(f["filing_date"]),
                 f["sentiment_polarity"], f["uncertainty_index"], f["pos_word_count"], f["neg_word_count"],
-                f["car_5d_pct"], f["car_10d_pct"], f["car_20d_pct"], f["tercile"],
+                f["car_5d_pct"], f["car_10d_pct"], f["car_20d_pct"], csv_safe_cell(f["tercile"]),
             ])
     elif dataset == "eval_cases":
         latest = db.query(EvalRun).order_by(EvalRun.created_at.desc()).first()
         cases = json.loads(latest.cases_json) if latest else []
         writer.writerow(["id", "category", "subtype", "passed", "hybrid_recall5", "bm25_recall5", "dense_recall5", "latency_ms", "detail"])
         for c in cases:
-            writer.writerow([c["id"], c["category"], c["subtype"], c["passed"], c["hybrid_recall5"], c["bm25_recall5"], c["dense_recall5"], c["latency_ms"], c["detail"]])
+            writer.writerow([csv_safe_cell(c["id"]), csv_safe_cell(c["category"]), csv_safe_cell(c["subtype"]), c["passed"], c["hybrid_recall5"], c["bm25_recall5"], c["dense_recall5"], c["latency_ms"], csv_safe_cell(c["detail"])])
     elif dataset == "traces":
         runs = db.query(TraceRun).order_by(TraceRun.created_at.desc()).all()
         writer.writerow(["trace_id", "module", "operation", "status", "runtime_mode", "total_latency_ms", "input_tokens", "output_tokens", "est_cost_usd", "faithfulness_score", "created_at"])
         for r in runs:
-            writer.writerow([r.trace_id, r.module, r.operation, r.status, r.runtime_mode, r.total_latency_ms, r.input_tokens, r.output_tokens, r.est_cost_usd, r.faithfulness_score, r.created_at])
-    else:
-        raise HTTPException(status_code=404, detail="Unknown export dataset.")
+            writer.writerow([csv_safe_cell(r.trace_id), csv_safe_cell(r.module), csv_safe_cell(r.operation), csv_safe_cell(r.status), csv_safe_cell(r.runtime_mode), r.total_latency_ms, r.input_tokens, r.output_tokens, r.est_cost_usd, r.faithfulness_score, r.created_at])
 
     buf.seek(0)
     return StreamingResponse(
         iter([buf.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="airesearchops_{dataset}.csv"'},
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )

@@ -12,7 +12,7 @@ interface DotMatrixSparklineProps {
   rows?: number;
 }
 
-export function DotMatrixSparkline({
+export const DotMatrixSparkline = React.memo(function DotMatrixSparkline({
   values,
   spotlightColor = "#047857",
   mutedColor = "#D4D8E1",
@@ -35,7 +35,7 @@ export function DotMatrixSparkline({
               return (
                 <span
                   key={rIdx}
-                  className="block h-[4.5px] w-[4.5px] rounded-full"
+                  className="micro-dot block h-[4.5px] w-[4.5px] rounded-full"
                   style={{
                     backgroundColor: active
                       ? isHot
@@ -52,7 +52,7 @@ export function DotMatrixSparkline({
       })}
     </div>
   );
-}
+});
 
 /**
  * Orbelo-inspired thin vertical micro-tick sparkline for calm editorial KPI cards.
@@ -64,7 +64,7 @@ interface MicroTickSparklineProps {
   height?: number;
 }
 
-export function MicroTickSparkline({
+export const MicroTickSparkline = React.memo(function MicroTickSparkline({
   values,
   accentColor = "#09090B",
   mutedColor = "#CBD5E1",
@@ -94,7 +94,7 @@ export function MicroTickSparkline({
         return (
           <span
             key={i}
-            className="block w-[3px] shrink-0 rounded-full"
+            className="micro-bar block w-[3px] shrink-0 rounded-full"
             style={{
               height: h,
               backgroundColor: isRecent ? accentColor : mutedColor,
@@ -105,7 +105,7 @@ export function MicroTickSparkline({
       })}
     </div>
   );
-}
+});
 
 /**
  * Orbelo-inspired segmented capsule track with SVG diagonal hatch pattern
@@ -120,7 +120,7 @@ interface HatchedProgressBarProps {
   height?: number;
 }
 
-export function HatchedProgressBar({ segments, height = 7 }: HatchedProgressBarProps) {
+export const HatchedProgressBar = React.memo(function HatchedProgressBar({ segments, height = 7 }: HatchedProgressBarProps) {
   const rawId = useId().replace(/:/g, "");
   const dangerPat = `ro-hatch-danger-${rawId}`;
   const mutedPat = `ro-hatch-muted-${rawId}`;
@@ -184,6 +184,7 @@ export function HatchedProgressBar({ segments, height = 7 }: HatchedProgressBarP
         return (
           <rect
             key={i}
+            className="hatch-seg"
             x={x}
             y={0}
             width={Math.max(6, Math.min(segW, width - x))}
@@ -197,4 +198,4 @@ export function HatchedProgressBar({ segments, height = 7 }: HatchedProgressBarP
       })}
     </svg>
   );
-}
+});

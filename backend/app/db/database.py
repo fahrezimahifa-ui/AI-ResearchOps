@@ -71,20 +71,37 @@ def get_db() -> Generator[Session, None, None]:
 
 @contextmanager
 def readonly_connection(target_engine: Engine | None = None):
-    """Yield a DBAPI connection strictly locked into read-only mode."""
+    """Yield a DBAPI connection strictly locked into read-only mode with execution time/opcode budget."""
     eng = target_engine or engine
     raw_conn = eng.raw_connection()
+    sqlite_progress_armed = False
     try:
         cur = raw_conn.cursor()
         if eng.dialect.name == "sqlite":
             cur.execute("PRAGMA query_only = ON;")
+            # Abort runaway SQLite queries exceeding ~200,000 VM opcodes (~150ms)
+            ticks = {"n": 0}
+
+            def _progress_guard() -> int:
+                ticks["n"] += 1
+                return 1 if ticks["n"] > 200 else 0
+
+            inner = getattr(raw_conn, "driver_connection", raw_conn)
+            if hasattr(inner, "set_progress_handler"):
+                inner.set_progress_handler(_progress_guard, 1000)
+                sqlite_progress_armed = True
         elif eng.dialect.name == "postgresql":
             cur.execute("SET TRANSACTION READ ONLY;")
+            cur.execute("SET LOCAL statement_timeout = '2000ms';")
         cur.close()
         yield raw_conn
     finally:
         if eng.dialect.name == "sqlite":
             try:
+                if sqlite_progress_armed:
+                    inner = getattr(raw_conn, "driver_connection", raw_conn)
+                    if hasattr(inner, "set_progress_handler"):
+                        inner.set_progress_handler(None, 0)
                 cur = raw_conn.cursor()
                 cur.execute("PRAGMA query_only = OFF;")
                 cur.close()

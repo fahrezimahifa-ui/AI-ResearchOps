@@ -15,15 +15,73 @@ BLOCKED_FUNCTIONS: frozenset[str] = frozenset({
     "load_extension",
     "pg_sleep",
     "pg_read_file",
+    "pg_read_binary_file",
     "pg_ls_dir",
+    "pg_stat_file",
+    "pg_terminate_backend",
+    "pg_cancel_backend",
+    "pg_reload_conf",
+    "pg_advisory_lock",
     "lo_import",
     "lo_export",
+    "dblink",
+    "dblink_exec",
+    "query_to_xml",
+    "current_setting",
+    "set_config",
+    "inet_server_addr",
+    "version",
+    "current_user",
+    "session_user",
     "randomblob",
-    "sqlite_version",
     "zeroblob",
+    "sqlite_version",
+    "sqlite_source_id",
+    "sqlite_compileoption_used",
+    "sqlite_compileoption_get",
+    "changes",
+    "total_changes",
+    "last_insert_rowid",
+    "printf",
+    "hex",
+    "char",
+    "unicode",
+    "generate_series",
+    "repeat",
+    "lpad",
+    "rpad",
 })
 
+MUTATING_EXPR_TYPES = tuple(
+    t
+    for t in (
+        getattr(exp, "Insert", None),
+        getattr(exp, "Update", None),
+        getattr(exp, "Delete", None),
+        getattr(exp, "Drop", None),
+        getattr(exp, "Alter", None),
+        getattr(exp, "Create", None),
+        getattr(exp, "Command", None),
+        getattr(exp, "Pragma", None),
+        getattr(exp, "Attach", None),
+        getattr(exp, "Detach", None),
+        getattr(exp, "Transaction", None),
+        getattr(exp, "Commit", None),
+        getattr(exp, "Rollback", None),
+        getattr(exp, "Set", None),
+        getattr(exp, "Copy", None),
+        getattr(exp, "Merge", None),
+        getattr(exp, "TruncateTable", None),
+        getattr(exp, "Grant", None),
+        getattr(exp, "Revoke", None),
+        getattr(exp, "Into", None),
+    )
+    if t is not None
+)
+
 MAX_SUBQUERY_DEPTH = 3
+MAX_JOIN_COUNT = 4
+MAX_SQL_LENGTH = 2000
 DEFAULT_LIMIT = 100
 
 
@@ -42,19 +100,20 @@ def validate_and_rewrite_sql(raw_sql: str, dialect: str = "sqlite") -> dict[str,
     sql_text = (raw_sql or "").strip()
     checks: list[dict[str, Any]] = []
 
-    if not sql_text:
+    if not sql_text or len(sql_text) > MAX_SQL_LENGTH:
+        reason = "Empty SQL query." if not sql_text else f"SQL query exceeds {MAX_SQL_LENGTH} character limit."
         return {
             "allowed": False,
             "verdict": "BLOCKED",
-            "reason": "Empty SQL query.",
-            "parsed_statement_type": "EMPTY",
+            "reason": reason,
+            "parsed_statement_type": "EMPTY" if not sql_text else "OVERSIZED",
             "referenced_tables": [],
             "referenced_columns": [],
             "limit_injected": False,
             "rewritten_sql": "",
             "ast_summary": "No AST generated.",
             "rule_checks": [
-                {"rule": "non_empty", "label": "Non-empty SQL input", "passed": False, "detail": "Query string is empty."}
+                {"rule": "non_empty", "label": "Bounded non-empty SQL input", "passed": False, "detail": reason}
             ],
         }
 
@@ -90,16 +149,38 @@ def validate_and_rewrite_sql(raw_sql: str, dialect: str = "sqlite") -> dict[str,
     stmt = statements[0] if statements else None
     stmt_type = type(stmt).__name__.upper() if stmt else "NONE"
 
-    # Invariant 2: Strict SELECT root (blocks DROP, DELETE, UPDATE, INSERT, ALTER, PRAGMA, ATTACH, Command)
+    # Invariant 2: Strict SELECT root + zero nested mutating/recursive/Cartesian DoS clauses
     is_select_root = isinstance(stmt, exp.Select)
-    # Disallow SELECT ... INTO
-    has_into = bool(stmt.find(exp.Into)) if stmt else False
-    select_ok = is_select_root and not has_into
+    has_mutating_node = bool(stmt and any(stmt.find(t) is not None for t in MUTATING_EXPR_TYPES))
+    with_clause = stmt.find(exp.With) if stmt else None
+    has_recursive_cte = bool(with_clause and with_clause.args.get("recursive"))
+    joins = list(stmt.find_all(exp.Join)) if stmt else []
+    has_cross_join = any((j.args.get("kind") or "").upper() == "CROSS" for j in joins)
+    too_many_joins = len(joins) > MAX_JOIN_COUNT
+    select_ok = (
+        is_select_root
+        and not has_mutating_node
+        and not has_recursive_cte
+        and not has_cross_join
+        and not too_many_joins
+    )
+    if select_ok:
+        select_detail = "Root node is exp.Select without write, recursive CTE, or Cartesian clauses."
+    elif not is_select_root:
+        select_detail = f"Blocked mutating/non-SELECT node: {stmt_type}"
+    elif has_mutating_node:
+        select_detail = "Blocked write/DDL clause inside AST."
+    elif has_recursive_cte:
+        select_detail = "Blocked WITH RECURSIVE CTE (DoS guard)."
+    elif has_cross_join:
+        select_detail = "Blocked CROSS JOIN (Cartesian DoS guard)."
+    else:
+        select_detail = f"Blocked excessive joins ({len(joins)} > {MAX_JOIN_COUNT})."
     checks.append({
         "rule": "select_only_root",
         "label": "Read-only SELECT root AST",
         "passed": select_ok,
-        "detail": "Root node is exp.Select without write clauses." if select_ok else f"Blocked mutating/non-SELECT node: {stmt_type}" + (" (INTO clause)" if has_into else ""),
+        "detail": select_detail,
     })
 
     # Collect referenced tables & columns

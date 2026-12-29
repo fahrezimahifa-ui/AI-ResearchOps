@@ -221,7 +221,12 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated }: Props) 
           <div className="skeleton h-[340px] xl:col-span-7" />
         </div>
       ) : result ? (
-        <div className="panel-enter grid grid-cols-1 items-start gap-3 xl:grid-cols-12">
+        <div
+          key={result.trace_id}
+          className={`panel-enter grid grid-cols-1 items-start gap-3 xl:grid-cols-12 transition-opacity duration-150 ${
+            loading ? "opacity-65" : "opacity-100"
+          }`}
+        >
           {/* AST Security Audit */}
           <section className="card-surface overflow-hidden xl:col-span-5">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-6 py-4">

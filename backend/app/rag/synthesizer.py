@@ -147,10 +147,11 @@ def _try_synthesize_gemini(query: str, chunks: list[dict[str, Any]]) -> tuple[st
         "after every factual sentence. Keep the response concise (3-4 sentences).\n\n"
         f"QUESTION: {query}\n\n{context_blocks}"
     )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
     try:
         resp = httpx.post(
             url,
+            headers={"x-goog-api-key": api_key},
             json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1}},
             timeout=15.0,
         )

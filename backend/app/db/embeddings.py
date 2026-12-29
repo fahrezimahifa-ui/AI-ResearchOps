@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import pickle
 from pathlib import Path
 from typing import Sequence
 
@@ -12,11 +11,14 @@ from sklearn.preprocessing import normalize
 from app.config import DATA_DIR
 
 EMBED_DIM = 128
-INDEX_PATH: Path = DATA_DIR / "local_embed_index.pkl"
+INDEX_PATH: Path = DATA_DIR / "local_embed_index.npz"
 
 
 class LocalDenseEmbedder:
-    """Deterministic local 128-dim dense embedder (TF-IDF n-gram + TruncatedSVD + L2)."""
+    """Deterministic local 128-dim dense embedder (TF-IDF n-gram + TruncatedSVD + L2).
+
+    Fits strictly in memory without pickle deserialization (CWE-502 hardening).
+    """
 
     def __init__(self, dim: int = EMBED_DIM) -> None:
         self.dim = dim
@@ -56,18 +58,11 @@ class LocalDenseEmbedder:
         return normalize(reduced, norm="l2").astype(np.float32)[0]
 
     def save(self, path: Path = INDEX_PATH) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("wb") as fh:
-            pickle.dump({"vectorizer": self.vectorizer, "svd": self.svd, "dim": self.dim}, fh)
+        """No-op: index is deterministically rebuilt in memory to avoid unsafe pickle persistence."""
+        _ = path
 
     @classmethod
     def load(cls, path: Path = INDEX_PATH) -> "LocalDenseEmbedder | None":
-        if not path.exists():
-            return None
-        with path.open("rb") as fh:
-            payload = pickle.load(fh)
-        inst = cls(dim=payload["dim"])
-        inst.vectorizer = payload["vectorizer"]
-        inst.svd = payload["svd"]
-        inst.actual_dim = payload["dim"]
-        return inst
+        """Never deserialize untrusted pickle artifacts; callers rebuild deterministically in memory."""
+        _ = path
+        return None

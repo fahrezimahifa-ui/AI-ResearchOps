@@ -220,7 +220,7 @@ export default function TraceWaterfallView({ initialTraceId }: Props) {
             </span>
           </div>
 
-          <div className="desk-scroll max-h-[560px] divide-y divide-[var(--border-subtle)] overflow-y-auto">
+          <div key={moduleFilter} className="panel-enter desk-scroll max-h-[560px] divide-y divide-[var(--border-subtle)] overflow-y-auto">
             {loading && !data ? (
               <div className="space-y-2.5 p-4" aria-busy="true">
                 <div className="skeleton h-14 rounded-[10px]" />
@@ -385,7 +385,10 @@ export default function TraceWaterfallView({ initialTraceId }: Props) {
               </div>
 
               {activeSpan && (
-                <div className="overflow-hidden rounded-[10px] border border-zinc-800 bg-[var(--bg-code)] text-zinc-100">
+                <div
+                  key={activeSpan.span_id}
+                  className="panel-enter overflow-hidden rounded-[10px] border border-zinc-800 bg-[var(--bg-code)] text-zinc-100"
+                >
                   <div className="flex items-center justify-between border-b border-zinc-800 bg-[var(--bg-code-bar)] px-4 py-2 font-mono text-[11px]">
                     <span className="text-zinc-200">{activeSpan.name}</span>
                     <span className="tabular-nums text-zinc-400">
