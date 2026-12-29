@@ -41,10 +41,10 @@ def _eval_single_rag_case(case: dict[str, Any], retriever) -> tuple[dict[str, An
     mode_metrics: dict[str, dict[str, float]] = {}
     faith_info: dict[str, Any] = {"score": 1.0, "unsupported": 0, "total": 0}
 
+    hits_by_mode, lats = retriever.retrieve_all_modes(case["query"], top_k=5)
     for mode in ("bm25", "dense", "hybrid"):
-        t0 = time.perf_counter()
-        hits = retriever.retrieve(case["query"], mode=mode, top_k=5)
-        lat_ms = (time.perf_counter() - t0) * 1000.0
+        hits = hits_by_mode[mode]
+        lat_ms = lats[mode]
         hit_ids = [h["chunk_id"] for h in hits]
         found = expected & set(hit_ids)
         recall5 = len(found) / len(expected) if expected else 0.0

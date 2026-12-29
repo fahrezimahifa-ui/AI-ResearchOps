@@ -3,8 +3,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-import httpx
-
 from app.config import settings
 from app.rag.retriever import tokenize
 
@@ -207,6 +205,8 @@ def _try_synthesize_gemini(query: str, chunks: list[dict[str, Any]]) -> tuple[st
     )
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
     try:
+        import httpx
+
         resp = httpx.post(
             url,
             headers={"x-goog-api-key": api_key},

@@ -32,7 +32,7 @@ export default function ToastHost({
         return (
           <div
             key={t.id}
-            className="panel-enter pointer-events-auto flex items-start gap-2.5 rounded-[10px] border border-[var(--border-strong)] bg-white px-3.5 py-2.5 text-[12.5px] text-[var(--text-primary)] shadow-lg"
+            className="toast-enter pointer-events-auto flex items-start gap-2.5 rounded-[10px] border border-[var(--border-strong)] bg-white px-3.5 py-2.5 text-[12.5px] text-[var(--text-primary)] shadow-lg"
           >
             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} strokeWidth={1.8} />
             <span className="flex-1 leading-snug">{t.message}</span>

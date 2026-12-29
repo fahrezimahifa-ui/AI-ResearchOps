@@ -10,7 +10,6 @@ import uuid
 from typing import Any
 from urllib.parse import urlparse
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -394,6 +393,8 @@ def ingest_edgar_url(req: EdgarIngestRequest, request: Request, db: Session = De
             detail="Only https://www.sec.gov/ or https://data.sec.gov/ URLs are permitted (SSRF allowlist).",
         )
     try:
+        import httpx
+
         resp = httpx.get(
             req.url.strip(),
             headers={"User-Agent": "AI-ResearchOps-Demo researchops@localhost"},

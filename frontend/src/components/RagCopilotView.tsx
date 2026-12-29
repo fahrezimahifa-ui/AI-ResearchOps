@@ -385,10 +385,10 @@ export default function RagCopilotView({
             </div>
           )}
 
-          {/* Cited Sources Strip (inline SSE stage status prevents vertical CLS) */}
+          {/* Cited Sources Strip (strict single-line header + fixed 88px card height eliminates mobile CLS) */}
           <section aria-label="Cited sources" className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)]">
+            <div className="flex min-h-[20px] flex-nowrap items-center justify-between gap-2">
+              <h2 className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)]">
                 Sources
                 <MetricHelp
                   title="Hybrid RRF Retrieval"
@@ -396,11 +396,11 @@ export default function RagCopilotView({
                   align="left"
                 />
               </h2>
-              <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] tabular-nums">
+              <span className="inline-flex min-w-0 max-w-[68%] items-center gap-1.5 truncate whitespace-nowrap text-[12px] text-[var(--text-muted)] tabular-nums">
                 {loading && stageMsg ? (
                   <>
-                    <Loader2 className="h-3 w-3 animate-spin text-[var(--text-primary)]" />
-                    <span>{stageMsg}</span>
+                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[var(--text-primary)]" />
+                    <span className="truncate">{stageMsg}</span>
                   </>
                 ) : result ? (
                   `Top ${citedChunks.length} of ${result.retrieved_chunks.length} (${result.vector_backend === "pgvector_cosine_ann" ? "pgvector ANN" : "NumPy cosine"})`
@@ -413,7 +413,7 @@ export default function RagCopilotView({
             {loading && !result ? (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-busy="true">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="skeleton h-[86px] rounded-[10px]" />
+                  <div key={i} className="skeleton h-[88px] rounded-[10px]" />
                 ))}
               </div>
             ) : citedChunks.length > 0 ? (
@@ -433,13 +433,13 @@ export default function RagCopilotView({
                         setActiveChunkId(chunk.chunk_id);
                         if (window.innerWidth < 1280) onOpenFilingReader(chunk.filing_id, chunk.chunk_id);
                       }}
-                      className={`tap-press rounded-[10px] border p-3 text-left cursor-pointer ${
+                      className={`tap-press flex h-[88px] flex-col justify-between overflow-hidden rounded-[10px] border p-3 text-left cursor-pointer ${
                         selected
                           ? "border-[var(--text-primary)] bg-[var(--bg-well)] shadow-2xs"
                           : "border-[var(--border-subtle)] bg-white hover:border-[var(--border-strong)] hover:bg-[var(--bg-well)]/60"
                       }`}
                     >
-                      <div className="mb-1.5 flex items-center justify-between gap-1.5">
+                      <div className="flex w-full items-center justify-between gap-1.5">
                         <span className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
                           {chunk.ticker}
                         </span>
@@ -451,10 +451,12 @@ export default function RagCopilotView({
                           {idx + 1}
                         </span>
                       </div>
-                      <p className="truncate text-[12px] font-medium text-[var(--text-primary)]">{chunk.section}</p>
-                      <p className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
-                        {chunk.fiscal_period}, p.{chunk.page_number}
-                      </p>
+                      <div className="min-w-0">
+                        <p className="truncate text-[12px] font-medium text-[var(--text-primary)]">{chunk.section}</p>
+                        <p className="mt-0.5 truncate text-[11px] tabular-nums text-[var(--text-muted)]">
+                          {chunk.fiscal_period}, p.{chunk.page_number}
+                        </p>
+                      </div>
                     </button>
                   );
                 })}
@@ -638,40 +640,44 @@ export default function RagCopilotView({
               </div>
             )}
 
-            {showRankTable && result && result.retrieved_chunks.length > 0 && (
-              <div className="panel-enter inner-well overflow-hidden">
-                <div className="desk-scroll overflow-x-auto">
-                  <table className="w-full text-left text-[12px]">
-                    <thead>
-                      <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                        <th className="px-4 py-2.5 font-medium">#</th>
-                        <th className="px-3 py-2.5 font-medium">Filing</th>
-                        <th className="px-3 py-2.5 text-right font-medium">BM25</th>
-                        <th className="px-3 py-2.5 text-right font-medium">Dense</th>
-                        <th className="px-4 py-2.5 text-right font-medium">RRF score</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums">
-                      {result.retrieved_chunks.map((c) => (
-                        <tr
-                          key={c.chunk_id}
-                          onClick={() => setActiveChunkId(c.chunk_id)}
-                          className={`cursor-pointer transition-colors ${activeChunk?.chunk_id === c.chunk_id ? "bg-white/90" : "hover:bg-white/60"}`}
-                        >
-                          <td className="px-4 py-2.5 text-[var(--text-muted)]">{c.rank}</td>
-                          <td className="px-3 py-2.5">
-                            <span className="font-mono font-medium text-[var(--text-primary)]">{c.ticker}</span>{" "}
-                            <span className="text-[var(--text-secondary)]">
-                              {c.fiscal_period} {c.section}, p.{c.page_number}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">#{c.bm25_rank}</td>
-                          <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">#{c.dense_rank}</td>
-                          <td className="px-4 py-2.5 text-right font-medium text-[var(--text-primary)]">{c.rrf_score.toFixed(4)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            {result && result.retrieved_chunks.length > 0 && (
+              <div className="collapse-grid" data-open={showRankTable ? "true" : "false"}>
+                <div className="collapse-inner">
+                  <div className="inner-well overflow-hidden">
+                    <div className="desk-scroll overflow-x-auto">
+                      <table className="w-full text-left text-[12px]">
+                        <thead>
+                          <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+                            <th className="px-4 py-2.5 font-medium">#</th>
+                            <th className="px-3 py-2.5 font-medium">Filing</th>
+                            <th className="px-3 py-2.5 text-right font-medium">BM25</th>
+                            <th className="px-3 py-2.5 text-right font-medium">Dense</th>
+                            <th className="px-4 py-2.5 text-right font-medium">RRF score</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums">
+                          {result.retrieved_chunks.map((c) => (
+                            <tr
+                              key={c.chunk_id}
+                              onClick={() => setActiveChunkId(c.chunk_id)}
+                              className={`interactive-row cursor-pointer ${activeChunk?.chunk_id === c.chunk_id ? "bg-white/90" : "hover:bg-white/60"}`}
+                            >
+                              <td className="px-4 py-2.5 text-[var(--text-muted)]">{c.rank}</td>
+                              <td className="px-3 py-2.5">
+                                <span className="font-mono font-medium text-[var(--text-primary)]">{c.ticker}</span>{" "}
+                                <span className="text-[var(--text-secondary)]">
+                                  {c.fiscal_period} {c.section}, p.{c.page_number}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">#{c.bm25_rank}</td>
+                              <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">#{c.dense_rank}</td>
+                              <td className="px-4 py-2.5 text-right font-medium text-[var(--text-primary)]">{c.rrf_score.toFixed(4)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}

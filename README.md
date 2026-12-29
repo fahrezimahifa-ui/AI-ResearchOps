@@ -64,12 +64,13 @@ flowchart LR
 
 | Metric | v1.0.0 Baseline | v2.0 Frontier | Change |
 | :--- | :---: | :---: | :---: |
-| **Cold Boot `/api/health`** | `14,980.4 ms` | **`5,928.6 ms`** | **2.5×** faster (fixed `seed_database()` check) |
-| **`POST /api/rag/query` (cold / warm)** | `336.0 / 366.8 ms` | **`26.6 / 18.3 ms`** (`5.2 ms` UI trace!) | **12.6×–20.0×** faster (cached singleton, single-pass compare) |
-| **`GET /api/eval/latest`** | `25.0 ms` | **`6.7 ms`** | **3.7×** faster |
-| **Dead Dependencies Removed** | `pandas` (`~68 MB`) + `local_embed_index.pkl` (`3.04 MB`) + `recharts` (`40 pkgs`) | **All removed** | Zero unused heavy deps; custom inline SVG charts |
-| **Next.js Production Build** | Recharts bundle | **`21.4 kB` (`124 kB` First Load JS)** | Zero blank reduced-motion charts |
-| **Automated Test Suite (`pytest`)** | `28/28` | **`34/34`** | Added v2 streaming, BYOD, SSRF, `UNION`, stress-test & OTLP tests |
+| **Cold Boot `/api/health` (warm DB)** | `14,980.4 ms` | **`3,795.0 ms`** (`app.main` import `2.29 s`) | **`3.95×`** faster (eliminated `sklearn` + `scipy` + lazy `sqlglot`/`httpx`) |
+| **`POST /api/rag/query` (cold / warm)** | `336.0 / 366.8 ms` | **`17.88 / 9.38 ms`** (`1.8 KB` gzip) | **`18.8×–39.1×`** faster (inverted BM25 postings + Gram-SVD + GZip) |
+| **55-Case Golden Eval (`BM25` / `Dense` / `Hybrid` p50)** | `~10.6–11.3 ms` p95 | **`0.09 ms` / `0.18 ms` / `0.73 ms` p50** (`517 ms` full 55-case run) | Single-pass `retrieve_all_modes()` + exact NumPy Gram-SVD |
+| **`GET /api/eval/latest`** | `25.0 ms` | **`5.90 ms` warm** (`3.7 KB` gzip) | **`4.2×`** faster; `80.6%` smaller payload |
+| **Heavy Dependencies Removed** | `scikit-learn` + `scipy` + `pandas` + `local_embed_index.pkl` + `recharts` (`40 pkgs`) | **All removed** (pure-NumPy Gram-SVD + pure-Python exact Student-t/OLS/Spearman) | `~320 MB` lighter image; zero `sklearn`/`scipy` runtime imports |
+| **Next.js Production Build & CLS** | Recharts bundle (`0.0943` mobile CLS) | **`22.2 kB` (`125 kB` First Load JS)**; CLS **`0.0006` desktop / `0.0017` mobile** | **`55.5×`** cleaner mobile CLS + kinetic SVG tooltips & gliding nav pill |
+| **Automated Test Suite (`pytest`)** | `28/28` | **`34/34`** (runs in **`4.4 s`**) | Added v2 streaming, BYOD, SSRF, `UNION`, stress-test & OTLP tests |
 | **Production Browser Errors** | — | **`0` console / `0` page / `0` failed requests** | Verified via `next start` Playwright QA (`⌘K`, Settings, `?tab=sql`) |
 
 ---
@@ -78,9 +79,9 @@ flowchart LR
 
 - **Automated Test Suite (`pytest -v`):** **`34/34` passed** (corpus counts, API health, Hybrid RRF superiority, multi-issuer comparison fairness, citation coverage, unit-aware numeric grounding & hallucination stress test, all 8 adversarial SQL blocks + `UNION`/`INTERSECT`/`EXCEPT` + implicit Cartesian join block, automatic `LIMIT 100` rewrite, BYOD ingest/retrieve/delete + SSRF guard, concurrent SSE eval stream, run diffing & custom cases, event study invariants, trace waterfall + OTLP export, filtered CSV exports, and zero BYOK key leakage).
 - **55-Case Golden Evaluation (`python benchmark/run_eval_benchmark.py`):** **`52/55` passed (`94.5%`)**
-  - `BM25-Only`: Recall@5 **`0.9048`**, MRR **`0.9095`**, NDCG@5 **`0.8637`**, p95 **`11.26 ms`**
-  - `Dense-Only`: Recall@5 **`0.9095`**, MRR **`0.8724`**, NDCG@5 **`0.8493`**, p95 **`10.81 ms`**
-  - **`Hybrid RRF (k=60)`**: Recall@5 **`0.9524`**, MRR **`0.9357`**, NDCG@5 **`0.9101`**, p95 **`10.61 ms`** (**`+4.29 pp` vs Dense**, **`+4.76 pp` vs BM25**)
+  - `BM25-Only`: Recall@5 **`0.9048`**, MRR **`0.9095`**, NDCG@5 **`0.8637`**, p50 **`0.09 ms`** (p95 **`0.20 ms`**)
+  - `Dense-Only`: Recall@5 **`0.9095`**, MRR **`0.8724`**, NDCG@5 **`0.8493`**, p50 **`0.18 ms`** (p95 **`0.31 ms`**)
+  - **`Hybrid RRF (k=60)`**: Recall@5 **`0.9524`**, MRR **`0.9357`**, NDCG@5 **`0.9101`**, p50 **`0.73 ms`** (p95 **`1.52 ms`**) (**`+4.29 pp` vs Dense**, **`+4.76 pp` vs BM25**)
   - **Claim Faithfulness:** **`1.0000`** (`0.0%` unsupported claims)
   - **Text-to-SQL Exact Execution Match:** **`12/12` (`100.0%`)**, p95 **`24.83 ms`**
   - **`sqlglot` Adversarial Block Rate:** **`8/8` (`100.0%`)**

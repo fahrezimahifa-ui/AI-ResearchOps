@@ -2,9 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import sqlglot
-from sqlglot import exp
-
 ALLOWLISTED_TABLES: frozenset[str] = frozenset({
     "issuers",
     "financial_statements",
@@ -52,32 +49,46 @@ BLOCKED_FUNCTIONS: frozenset[str] = frozenset({
     "rpad",
 })
 
-MUTATING_EXPR_TYPES = tuple(
-    t
-    for t in (
-        getattr(exp, "Insert", None),
-        getattr(exp, "Update", None),
-        getattr(exp, "Delete", None),
-        getattr(exp, "Drop", None),
-        getattr(exp, "Alter", None),
-        getattr(exp, "Create", None),
-        getattr(exp, "Command", None),
-        getattr(exp, "Pragma", None),
-        getattr(exp, "Attach", None),
-        getattr(exp, "Detach", None),
-        getattr(exp, "Transaction", None),
-        getattr(exp, "Commit", None),
-        getattr(exp, "Rollback", None),
-        getattr(exp, "Set", None),
-        getattr(exp, "Copy", None),
-        getattr(exp, "Merge", None),
-        getattr(exp, "TruncateTable", None),
-        getattr(exp, "Grant", None),
-        getattr(exp, "Revoke", None),
-        getattr(exp, "Into", None),
+_SQLGLOT_CACHE: tuple[Any, Any, tuple[Any, ...]] | None = None
+
+
+def _load_sqlglot() -> tuple[Any, Any, tuple[Any, ...]]:
+    """Lazy-load sqlglot on first SQL validation to keep cold boot fast."""
+    global _SQLGLOT_CACHE
+    if _SQLGLOT_CACHE is not None:
+        return _SQLGLOT_CACHE
+    import sqlglot
+    from sqlglot import exp
+
+    mutating = tuple(
+        t
+        for t in (
+            getattr(exp, "Insert", None),
+            getattr(exp, "Update", None),
+            getattr(exp, "Delete", None),
+            getattr(exp, "Drop", None),
+            getattr(exp, "Alter", None),
+            getattr(exp, "Create", None),
+            getattr(exp, "Command", None),
+            getattr(exp, "Pragma", None),
+            getattr(exp, "Attach", None),
+            getattr(exp, "Detach", None),
+            getattr(exp, "Transaction", None),
+            getattr(exp, "Commit", None),
+            getattr(exp, "Rollback", None),
+            getattr(exp, "Set", None),
+            getattr(exp, "Copy", None),
+            getattr(exp, "Merge", None),
+            getattr(exp, "TruncateTable", None),
+            getattr(exp, "Grant", None),
+            getattr(exp, "Revoke", None),
+            getattr(exp, "Into", None),
+        )
+        if t is not None
     )
-    if t is not None
-)
+    _SQLGLOT_CACHE = (sqlglot, exp, mutating)
+    return _SQLGLOT_CACHE
+
 
 MAX_SUBQUERY_DEPTH = 3
 MAX_JOIN_COUNT = 4
@@ -85,18 +96,19 @@ MAX_SQL_LENGTH = 2000
 DEFAULT_LIMIT = 100
 
 
-def _max_subquery_depth(node: exp.Expression, depth: int = 0) -> int:
+def _max_subquery_depth(node: Any, exp: Any, depth: int = 0) -> int:
     max_d = depth
     for child in node.iter_expressions():
         if isinstance(child, exp.Subquery) or isinstance(child, exp.CTE):
-            max_d = max(max_d, _max_subquery_depth(child, depth + 1))
+            max_d = max(max_d, _max_subquery_depth(child, exp, depth + 1))
         else:
-            max_d = max(max_d, _max_subquery_depth(child, depth))
+            max_d = max(max_d, _max_subquery_depth(child, exp, depth))
     return max_d
 
 
 def validate_and_rewrite_sql(raw_sql: str, dialect: str = "sqlite") -> dict[str, Any]:
     """Parse SQL with sqlglot and enforce 7 strict read-only governance invariants."""
+    sqlglot, exp, MUTATING_EXPR_TYPES = _load_sqlglot()
     sql_text = (raw_sql or "").strip()
     checks: list[dict[str, Any]] = []
 
@@ -246,7 +258,7 @@ def validate_and_rewrite_sql(raw_sql: str, dialect: str = "sqlite") -> dict[str,
     })
 
     # Invariant 5: Subquery nesting depth cap
-    depth = _max_subquery_depth(stmt) if stmt is not None else 0
+    depth = _max_subquery_depth(stmt, exp) if stmt is not None else 0
     depth_ok = depth <= MAX_SUBQUERY_DEPTH
     checks.append({
         "rule": "subquery_depth_limit",

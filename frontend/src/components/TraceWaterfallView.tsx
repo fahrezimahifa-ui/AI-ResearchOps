@@ -7,6 +7,7 @@ import { apiGet, downloadTextFile, exportUrl, fmtMs, fmtPct } from "@/lib/api";
 import type { TraceRun, TraceSpan, TracesListResponse } from "@/lib/types";
 import SegmentedControl from "@/components/SegmentedControl";
 import MetricHelp from "@/components/MetricHelp";
+import { AnimatedNumber } from "@/components/MotionPrimitives";
 import { HatchedProgressBar, MicroTickSparkline } from "@/components/MicroCharts";
 
 interface Props {
@@ -142,9 +143,11 @@ export default function TraceWaterfallView({ initialTraceId, onNotify }: Props) 
                   <MetricHelp title="Bounded SQL Telemetry" body="Aggregated via SQL COUNT/AVG/SUM with p50/p95 sampled from the latest 200 traces so memory stays O(1) as trace volume grows." align="left" />
                 </span>
                 <div className="mt-1.5 flex items-baseline gap-2.5">
-                  <span className="text-[34px] font-light leading-none tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
-                    {fmtMs(data.summary.p50_latency_ms)}
-                  </span>
+                  <AnimatedNumber
+                    value={data.summary.p50_latency_ms}
+                    format={(n) => fmtMs(n)}
+                    className="text-[34px] font-light leading-none tracking-[-0.03em] text-[var(--text-primary)] tabular-nums"
+                  />
                   <span className="text-[12px] text-[var(--text-muted)] tabular-nums">p95 {fmtMs(data.summary.p95_latency_ms)}</span>
                 </div>
               </div>
@@ -254,7 +257,7 @@ export default function TraceWaterfallView({ initialTraceId, onNotify }: Props) 
                     <div className="border-r border-dashed border-[var(--border-subtle)]" />
                     <div />
                   </div>
-                  {detail.spans?.map((sp) => {
+                  {detail.spans?.map((sp, spIdx) => {
                     const leftPct = Math.min(92, (sp.start_offset_ms / totalDuration) * 100);
                     const widthPct = Math.max(3, Math.min(100 - leftPct, (sp.duration_ms / totalDuration) * 100));
                     const isActive = activeSpan?.span_id === sp.span_id;
@@ -276,7 +279,15 @@ export default function TraceWaterfallView({ initialTraceId, onNotify }: Props) 
                           <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--text-muted)]">{fmtMs(sp.duration_ms)}</span>
                         </div>
                         <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                          <div className="bar-enter absolute top-0 bottom-0 rounded-full" style={{ left: `${leftPct}%`, width: `${widthPct}%`, backgroundColor: spanBarColor(sp.name, sp.status) }} />
+                          <div
+                            className="bar-enter absolute top-0 bottom-0 rounded-full"
+                            style={{
+                              ["--i" as string]: spIdx,
+                              left: `${leftPct}%`,
+                              width: `${widthPct}%`,
+                              backgroundColor: spanBarColor(sp.name, sp.status),
+                            }}
+                          />
                         </div>
                       </button>
                     );

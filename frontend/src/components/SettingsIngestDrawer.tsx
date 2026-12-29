@@ -136,7 +136,7 @@ export default function SettingsIngestDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Settings and BYOK">
       <div className="backdrop-enter fixed inset-0 bg-black/25 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className="panel-enter relative z-10 flex h-full w-full max-w-[460px] flex-col border-l border-[var(--border-subtle)] bg-white shadow-2xl">
+      <aside className="drawer-enter-right relative z-10 flex h-full w-full max-w-[460px] flex-col border-l border-[var(--border-subtle)] bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
           <div className="flex items-center gap-2">
             {section === "byok" ? (

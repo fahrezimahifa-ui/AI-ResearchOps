@@ -3,8 +3,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-import httpx
-
 from app.config import settings
 
 SCHEMA_DESCRIPTION = {
@@ -215,6 +213,8 @@ def generate_sql_from_question(question: str) -> tuple[str, str]:
         )
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
         try:
+            import httpx
+
             resp = httpx.post(
                 url,
                 headers={"x-goog-api-key": api_key},

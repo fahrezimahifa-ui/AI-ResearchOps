@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
@@ -23,6 +23,7 @@ import { apiGet, FINPULSE_URL, LEDGERGUARD_URL } from "@/lib/api";
 import type { FilingListItem, Issuer, OverviewData, TabId } from "@/lib/types";
 import RagCopilotView from "@/components/RagCopilotView";
 import SegmentedControl from "@/components/SegmentedControl";
+import { useSlidingNavIndicator } from "@/components/MotionPrimitives";
 import CommandPalette from "@/components/CommandPalette";
 import SettingsIngestDrawer from "@/components/SettingsIngestDrawer";
 import FilingReaderDrawer from "@/components/FilingReaderDrawer";
@@ -114,6 +115,11 @@ export default function WorkbenchShell() {
     governance: true,
     telemetry: true,
   });
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const navIndicator = useSlidingNavIndicator(
+    desktopNavRef,
+    `${activeTab}-${collapsed}-${openGroups.governance}-${openGroups.telemetry}`
+  );
 
   const [focusedTraceId, setFocusedTraceId] = useState<string | null>(null);
   const [focusedTicker, setFocusedTicker] = useState<string | null>(null);
@@ -251,6 +257,7 @@ export default function WorkbenchShell() {
         key={item.id}
         type="button"
         data-tab={item.id}
+        data-nav-active={!isMobile && isActive ? "true" : undefined}
         title={isCompact ? item.label : undefined}
         aria-current={isActive ? "page" : undefined}
         onMouseEnter={() => preloadTab(item.id)}
@@ -259,13 +266,15 @@ export default function WorkbenchShell() {
           selectTab(item.id);
           if (isMobile) setMobileMenuOpen(false);
         }}
-        className={`tap-press group flex w-full items-center rounded-[8px] text-[13px] cursor-pointer ${
+        className={`tap-press group relative z-10 flex w-full items-center rounded-[8px] text-[13px] cursor-pointer ${
           isMobile ? "min-h-[42px]" : "h-8.5"
         } ${
           isCompact ? "justify-center px-0" : isTreeChild ? "justify-between pl-3 pr-2.5" : "justify-between px-2.5"
         } ${
           isActive
-            ? "bg-white text-[var(--text-primary)] font-medium shadow-[var(--shadow-nav-pill)] ring-1 ring-black/[0.06]"
+            ? isMobile
+              ? "bg-white text-[var(--text-primary)] font-medium shadow-[var(--shadow-nav-pill)] ring-1 ring-black/[0.06]"
+              : "text-[var(--text-primary)] font-medium"
             : "text-[var(--text-secondary)] font-normal hover:bg-black/[0.04] hover:text-[var(--text-primary)]"
         }`}
       >
@@ -314,7 +323,23 @@ export default function WorkbenchShell() {
           </div>
         )}
 
-        <nav aria-label="Primary navigation" className={`shrink-0 border-b border-[var(--border-subtle)] ${isCompact ? "px-2.5 pb-3 pt-1 space-y-2" : "px-3 pb-3 pt-1 space-y-3"}`}>
+        <nav
+          ref={!isMobile ? desktopNavRef : undefined}
+          aria-label="Primary navigation"
+          className={`relative flex shrink-0 flex-col border-b border-[var(--border-subtle)] ${isCompact ? "px-2.5 pb-3 pt-1 gap-2" : "px-3 pb-3 pt-1 gap-3"}`}
+        >
+          {!isMobile && navIndicator.height > 0 && (
+            <span
+              aria-hidden="true"
+              data-ready={navIndicator.ready ? "true" : "false"}
+              className="nav-indicator pointer-events-none absolute top-0 left-0 z-0 rounded-[8px] bg-white shadow-[var(--shadow-nav-pill)] ring-1 ring-black/[0.06]"
+              style={{
+                width: `${navIndicator.width}px`,
+                height: `${navIndicator.height}px`,
+                transform: `translate3d(${navIndicator.left}px, ${navIndicator.top}px, 0)`,
+              }}
+            />
+          )}
           <div>{renderNavButton(RESEARCH_ITEM, isMobile, false)}</div>
           {NAV_GROUPS.map((group) => {
             const isOpen = openGroups[group.id];

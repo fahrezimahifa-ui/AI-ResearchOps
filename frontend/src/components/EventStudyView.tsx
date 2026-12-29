@@ -7,6 +7,7 @@ import { apiGet, exportUrl, fmtPct } from "@/lib/api";
 import type { EventStudyResponse } from "@/lib/types";
 import SegmentedControl from "@/components/SegmentedControl";
 import MetricHelp from "@/components/MetricHelp";
+import { AnimatedNumber } from "@/components/MotionPrimitives";
 import { CarDriftSvg, ScatterOlsSvg } from "@/components/SvgCharts";
 import { DotMatrixSparkline } from "@/components/MicroCharts";
 
@@ -130,10 +131,12 @@ export default function EventStudyView({ onOpenInRag }: Props) {
                   p {st.welch_p_value < 0.001 ? "< 0.001" : st.welch_p_value.toFixed(3)}
                 </span>
               </div>
-              <div key={`${market}-${windowLen}`} className="value-swap mt-2 flex items-baseline gap-2.5">
-                <span className={`text-[38px] font-light leading-none tracking-[-0.035em] tabular-nums ${st.long_short_spread_pct >= 0 ? "text-[var(--sem-emerald)]" : "text-[var(--sem-red)]"}`}>
-                  {fmtPct(st.long_short_spread_pct, 2, true)}
-                </span>
+              <div className="mt-2 flex items-baseline gap-2.5">
+                <AnimatedNumber
+                  value={st.long_short_spread_pct}
+                  format={(n) => fmtPct(n, 2, true)}
+                  className={`text-[38px] font-light leading-none tracking-[-0.035em] tabular-nums ${st.long_short_spread_pct >= 0 ? "text-[var(--sem-emerald)]" : "text-[var(--sem-red)]"}`}
+                />
                 <span className="text-[12px] text-[var(--text-muted)]">Top vs Bottom tone</span>
               </div>
             </div>
@@ -144,14 +147,14 @@ export default function EventStudyView({ onOpenInRag }: Props) {
             <div className="p-5">
               <span className="text-[12px] font-medium text-[var(--text-muted)]">Pearson r</span>
               <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums">{st.pearson_r.toFixed(3)}</span>
+                <AnimatedNumber value={st.pearson_r} format={(n) => n.toFixed(3)} className="text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums" />
                 <span className="text-[11.5px] tabular-nums text-[var(--text-muted)]">p {st.pearson_p < 0.001 ? "< 0.001" : st.pearson_p.toFixed(3)}</span>
               </div>
             </div>
             <div className="p-5">
               <span className="text-[12px] font-medium text-[var(--text-muted)]">Spearman ρ</span>
               <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums">{st.spearman_rho.toFixed(3)}</span>
+                <AnimatedNumber value={st.spearman_rho} format={(n) => n.toFixed(3)} className="text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums" />
                 <span className="text-[11.5px] tabular-nums text-[var(--text-muted)]">p {st.spearman_p < 0.001 ? "< 0.001" : st.spearman_p.toFixed(3)}</span>
               </div>
             </div>
@@ -161,14 +164,14 @@ export default function EventStudyView({ onOpenInRag }: Props) {
                 <MetricHelp title="OLS R-Squared" body="Share of cross-sectional variance in benchmark CAR explained by filing tone polarity." align="left" />
               </span>
               <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums">{st.r_squared.toFixed(3)}</span>
+                <AnimatedNumber value={st.r_squared} format={(n) => n.toFixed(3)} className="text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums" />
                 <span className="text-[11.5px] tabular-nums text-[var(--text-muted)]">t = {st.ols_t_stat.toFixed(2)}</span>
               </div>
             </div>
             <div className="p-5">
               <span className="text-[12px] font-medium text-[var(--text-muted)]">Welch t-test</span>
               <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums">{st.welch_t_stat.toFixed(2)}</span>
+                <AnimatedNumber value={st.welch_t_stat} format={(n) => n.toFixed(2)} className="text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums" />
                 <span className="text-[11.5px] tabular-nums text-[var(--text-muted)]">{data?.n_filings || 0} filings</span>
               </div>
             </div>
@@ -269,7 +272,7 @@ export default function EventStudyView({ onOpenInRag }: Props) {
       {proseFilingId && (
         <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Lexicon tone highlights">
           <div className="backdrop-enter fixed inset-0 bg-black/25 backdrop-blur-[2px]" onClick={() => setProseFilingId(null)} />
-          <aside className="panel-enter relative z-10 flex h-full w-full max-w-[560px] flex-col border-l border-[var(--border-subtle)] bg-white shadow-2xl">
+          <aside className="drawer-enter-right relative z-10 flex h-full w-full max-w-[560px] flex-col border-l border-[var(--border-subtle)] bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
               <div>
                 <h2 className="text-[14.5px] font-medium text-[var(--text-primary)]">

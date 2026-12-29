@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { fmtPct } from "@/lib/api";
 
-/* ── 1. Grouped Retrieval Ablation Bar Chart (Zero Recharts) ── */
+/* ── 1. Grouped Retrieval Ablation Bar Chart (Zero Recharts, Kinetic Hover + Gliding Tooltip) ── */
 export interface AblationDatum {
   metric: string;
   BM25: number;
@@ -35,8 +35,10 @@ export function AblationBarSvg({ data }: { data: AblationDatum[] }) {
     { key: "Hybrid RRF", label: "Hybrid RRF", color: "#09090B", bold: true },
   ];
 
+  const active = hoverIdx !== null ? data[hoverIdx] : null;
+
   return (
-    <div className="space-y-2">
+    <div className="relative space-y-2" onMouseLeave={() => setHoverIdx(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" role="img" aria-label="Grouped bar chart comparing BM25, Dense, and Hybrid RRF across Recall@5, MRR, and NDCG@5">
         {ticks.map((t) => (
           <g key={t}>
@@ -51,13 +53,14 @@ export function AblationBarSvg({ data }: { data: AblationDatum[] }) {
           const cx = padL + gi * groupW + groupW / 2;
           const totalW = series.length * barW + (series.length - 1) * gap;
           const startX = cx - totalW / 2;
+          const dimmed = hoverIdx !== null && hoverIdx !== gi;
           return (
             <g
               key={d.metric}
               onMouseEnter={() => setHoverIdx(gi)}
-              onMouseLeave={() => setHoverIdx(null)}
-              style={{ opacity: hoverIdx === null || hoverIdx === gi ? 1 : 0.65, transition: "opacity 140ms ease" }}
+              style={{ cursor: "pointer", opacity: dimmed ? 0.38 : 1, transition: "opacity 140ms ease" }}
             >
+              <rect x={cx - groupW / 2} y={padT} width={groupW} height={innerH + 24} fill="transparent" />
               {series.map((s, si) => {
                 const val = Number(d[s.key] ?? 0);
                 const x = startX + si * (barW + gap);
@@ -65,7 +68,16 @@ export function AblationBarSvg({ data }: { data: AblationDatum[] }) {
                 const h = Math.max(2, yScale(yMin) - y);
                 return (
                   <g key={String(s.key)}>
-                    <rect x={x} y={y} width={barW} height={h} rx="4" fill={s.color} />
+                    <rect
+                      className="chart-bar-y"
+                      style={{ ["--i" as string]: gi * 3 + si }}
+                      x={x}
+                      y={y}
+                      width={barW}
+                      height={h}
+                      rx="4"
+                      fill={s.color}
+                    />
                     <text
                       x={x + barW / 2}
                       y={y - 6}
@@ -87,6 +99,23 @@ export function AblationBarSvg({ data }: { data: AblationDatum[] }) {
           );
         })}
       </svg>
+
+      {active && hoverIdx !== null && (
+        <div
+          className="chart-tooltip-glide pointer-events-none absolute left-4 top-2 z-10 min-w-[168px] rounded-[10px] border border-[var(--border-subtle)] bg-white/95 px-3 py-2 text-[11.5px] shadow-md backdrop-blur-xs tabular-nums"
+          style={{
+            transform: `translate3d(${Math.min(380, hoverIdx * 175)}px, 0, 0)`,
+          }}
+        >
+          <div className="mb-1 flex items-center justify-between gap-2 font-medium text-[var(--text-primary)]">
+            <span>{active.metric}</span>
+            <span className="text-[var(--sem-emerald)]">+{(active["Hybrid RRF"] - active.Dense).toFixed(1)} pp</span>
+          </div>
+          <div className="flex justify-between text-[var(--text-muted)]"><span>BM25</span><span>{active.BM25.toFixed(1)}%</span></div>
+          <div className="flex justify-between text-[var(--text-secondary)]"><span>Dense</span><span>{active.Dense.toFixed(1)}%</span></div>
+          <div className="flex justify-between font-medium text-[var(--text-primary)]"><span>Hybrid RRF</span><span>{active["Hybrid RRF"].toFixed(1)}%</span></div>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-center gap-5 text-[12px] text-[var(--text-secondary)]">
         {series.map((s) => (
@@ -146,8 +175,10 @@ export function ScatterOlsSvg({
   const colorOf = (t: ScatterFilingPoint["tercile"]) =>
     t === "Top Tone" ? "#047857" : t === "Bottom Tone" ? "#BE123C" : "#64748B";
 
+  const tipX = hovered ? Math.min(270, Math.max(12, ((sx(hovered.sentiment_polarity) - padL) / innerW) * 280)) : 0;
+
   return (
-    <div className="relative space-y-2">
+    <div className="relative space-y-2" onMouseLeave={() => setHovered(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" role="img" aria-label="Scatter plot of Loughran-McDonald tone polarity versus abnormal return with OLS regression line">
         {yTicks.map((t) => (
           <g key={`y-${t}`}>
@@ -168,6 +199,7 @@ export function ScatterOlsSvg({
 
         {olsLine.length === 2 && (
           <line
+            className="chart-line-draw"
             x1={sx(olsLine[0].x)}
             y1={sy(olsLine[0].y)}
             x2={sx(olsLine[1].x)}
@@ -178,28 +210,33 @@ export function ScatterOlsSvg({
           />
         )}
 
-        {points.map((pt) => {
+        {points.map((pt, idx) => {
           const isH = hovered?.filing_id === pt.filing_id;
+          const dimmed = hovered !== null && !isH;
           return (
-            <circle
-              key={pt.filing_id}
-              cx={sx(pt.sentiment_polarity)}
-              cy={sy(pt.active_car_pct)}
-              r={isH ? 6.5 : 4.8}
-              fill={colorOf(pt.tercile)}
-              fillOpacity={isH ? 1 : 0.88}
-              stroke="#FFFFFF"
-              strokeWidth="1.25"
-              onMouseEnter={() => setHovered(pt)}
-              onMouseLeave={() => setHovered(null)}
-              style={{ cursor: "pointer" }}
-            />
+            <g key={pt.filing_id} onMouseEnter={() => setHovered(pt)} style={{ cursor: "pointer" }}>
+              <circle cx={sx(pt.sentiment_polarity)} cy={sy(pt.active_car_pct)} r={11} fill="transparent" />
+              <circle
+                className="chart-dot-pop"
+                style={{ ["--i" as string]: idx }}
+                cx={sx(pt.sentiment_polarity)}
+                cy={sy(pt.active_car_pct)}
+                r={isH ? 6.8 : 4.8}
+                fill={colorOf(pt.tercile)}
+                fillOpacity={dimmed ? 0.3 : isH ? 1 : 0.9}
+                stroke="#FFFFFF"
+                strokeWidth="1.35"
+              />
+            </g>
           );
         })}
       </svg>
 
       {hovered && (
-        <div className="pointer-events-none absolute right-3 top-2 z-10 min-w-[168px] rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-2 text-[11.5px] shadow-md">
+        <div
+          className="chart-tooltip-glide pointer-events-none absolute left-2 top-2 z-10 min-w-[172px] rounded-[10px] border border-[var(--border-subtle)] bg-white/95 px-3 py-2 text-[11.5px] shadow-md backdrop-blur-xs"
+          style={{ transform: `translate3d(${tipX}px, 0, 0)` }}
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono font-medium text-[var(--text-primary)]">{hovered.ticker}</span>
             <span className="text-[var(--text-muted)]">{hovered.fiscal_period}</span>
@@ -262,9 +299,10 @@ export function CarDriftSvg({ data }: { data: CarPoint[] }) {
   for (let y = Math.ceil(yMin / yStep) * yStep; y <= yMax; y += yStep) yTicks.push(Number(y.toFixed(1)));
   const activePt = hoverIdx !== null ? data[hoverIdx] : null;
   const t0Idx = data.findIndex((d) => d.day === 0);
+  const tipX = hoverIdx !== null ? Math.min(280, Math.max(12, (hoverIdx / Math.max(data.length - 1, 1)) * 280)) : 0;
 
   return (
-    <div className="relative space-y-2">
+    <div className="relative space-y-2" onMouseLeave={() => setHoverIdx(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" role="img" aria-label="Post-filing cumulative abnormal return trajectories from t-1 to t+20">
         {yTicks.map((t) => (
           <g key={`y-${t}`}>
@@ -280,11 +318,11 @@ export function CarDriftSvg({ data }: { data: CarPoint[] }) {
         )}
 
         {data.length > 0 && (
-          <>
+          <g className="chart-line-draw">
             <path d={mkPath("all_filings_car_pct")} fill="none" stroke="#94A3B8" strokeWidth="1.5" strokeDasharray="4 4" />
             <path d={mkPath("top_tone_car_pct")} fill="none" stroke="#047857" strokeWidth="2.1" strokeLinejoin="round" />
             <path d={mkPath("bottom_tone_car_pct")} fill="none" stroke="#BE123C" strokeWidth="2.1" strokeLinejoin="round" />
-          </>
+          </g>
         )}
 
         {data.map((d, i) => (
@@ -300,23 +338,36 @@ export function CarDriftSvg({ data }: { data: CarPoint[] }) {
               width={innerW / Math.max(data.length, 1)}
               height={innerH}
               fill="transparent"
+              style={{ cursor: "crosshair" }}
               onMouseEnter={() => setHoverIdx(i)}
-              onMouseLeave={() => setHoverIdx(null)}
             />
           </g>
         ))}
 
         {hoverIdx !== null && activePt && (
           <g>
-            <line x1={sx(hoverIdx)} x2={sx(hoverIdx)} y1={padT} y2={H - padB} stroke="#09090B" strokeOpacity="0.2" strokeWidth="1" />
-            <circle cx={sx(hoverIdx)} cy={sy(activePt.top_tone_car_pct)} r="3.5" fill="#047857" />
-            <circle cx={sx(hoverIdx)} cy={sy(activePt.bottom_tone_car_pct)} r="3.5" fill="#BE123C" />
+            <line
+              x1={sx(hoverIdx)}
+              x2={sx(hoverIdx)}
+              y1={padT}
+              y2={H - padB}
+              stroke="#09090B"
+              strokeOpacity="0.22"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <circle cx={sx(hoverIdx)} cy={sy(activePt.top_tone_car_pct)} r="4.2" fill="#047857" stroke="#FFFFFF" strokeWidth="1.4" />
+            <circle cx={sx(hoverIdx)} cy={sy(activePt.all_filings_car_pct)} r="3.2" fill="#64748B" stroke="#FFFFFF" strokeWidth="1.2" />
+            <circle cx={sx(hoverIdx)} cy={sy(activePt.bottom_tone_car_pct)} r="4.2" fill="#BE123C" stroke="#FFFFFF" strokeWidth="1.4" />
           </g>
         )}
       </svg>
 
       {activePt && (
-        <div className="pointer-events-none absolute right-3 top-2 z-10 min-w-[148px] rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-2 text-[11.5px] shadow-md tabular-nums">
+        <div
+          className="chart-tooltip-glide pointer-events-none absolute left-2 top-2 z-10 min-w-[152px] rounded-[10px] border border-[var(--border-subtle)] bg-white/95 px-3 py-2 text-[11.5px] shadow-md backdrop-blur-xs tabular-nums"
+          style={{ transform: `translate3d(${tipX}px, 0, 0)` }}
+        >
           <div className="mb-1 font-medium text-[var(--text-primary)]">{activePt.label}</div>
           <div className="flex justify-between text-[var(--sem-emerald)]"><span>Top Tone</span><span>{fmtPct(activePt.top_tone_car_pct, 2, true)}</span></div>
           <div className="flex justify-between text-[var(--text-muted)]"><span>All</span><span>{fmtPct(activePt.all_filings_car_pct, 2, true)}</span></div>
@@ -333,7 +384,7 @@ export function CarDriftSvg({ data }: { data: CarPoint[] }) {
   );
 }
 
-/* ── 4. SQL Query Auto-Chart (Horizontal Bar for Numeric Column) ── */
+/* ── 4. SQL Query Auto-Chart (Animated Horizontal Bars + Focus Dimming) ── */
 export function SqlAutoChartSvg({
   rows,
   labelCol,
@@ -343,10 +394,11 @@ export function SqlAutoChartSvg({
   labelCol: string;
   valueCol: string;
 }) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const sliced = rows.slice(0, 12);
   const maxAbs = Math.max(...sliced.map((r) => Math.abs(Number(r[valueCol] ?? 0))), 0.001);
   return (
-    <div className="space-y-2.5 p-6">
+    <div className="space-y-2.5 p-6" onMouseLeave={() => setHoverIdx(null)}>
       <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
         <span>Charting <span className="font-mono text-[var(--text-primary)]">{valueCol}</span> by <span className="font-mono text-[var(--text-primary)]">{labelCol}</span></span>
         <span className="tabular-nums">Top {sliced.length} rows</span>
@@ -356,15 +408,25 @@ export function SqlAutoChartSvg({
           const val = Number(row[valueCol] ?? 0);
           const pct = Math.max(2, (Math.abs(val) / maxAbs) * 100);
           const neg = val < 0;
+          const dimmed = hoverIdx !== null && hoverIdx !== idx;
           return (
-            <div key={idx} className="grid grid-cols-[110px_1fr_76px] items-center gap-3 text-[12px]">
+            <div
+              key={idx}
+              onMouseEnter={() => setHoverIdx(idx)}
+              style={{ opacity: dimmed ? 0.42 : 1, transition: "opacity 130ms ease" }}
+              className="grid cursor-pointer grid-cols-[110px_1fr_76px] items-center gap-3 text-[12px]"
+            >
               <span className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
                 {String(row[labelCol] ?? "—")}
               </span>
               <div className="h-3 w-full overflow-hidden rounded-[4px] bg-[var(--bg-well)]">
                 <div
-                  className="h-full rounded-[4px]"
-                  style={{ width: `${pct}%`, backgroundColor: neg ? "#BE123C" : "#09090B" }}
+                  className="bar-enter h-full rounded-[4px]"
+                  style={{
+                    ["--i" as string]: idx,
+                    width: `${pct}%`,
+                    backgroundColor: neg ? "#BE123C" : "#09090B",
+                  }}
                 />
               </div>
               <span className={`text-right font-medium tabular-nums ${neg ? "text-[var(--sem-red)]" : "text-[var(--text-primary)]"}`}>

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
-  BarChart2,
   CheckCircle2,
   ChevronDown,
   Database,
@@ -12,7 +11,6 @@ import {
   Play,
   ShieldAlert,
   ShieldCheck,
-  Table2,
   Terminal,
   XCircle,
 } from "lucide-react";
@@ -20,7 +18,13 @@ import {
 import { apiGet, apiPost, csvSafeCell, downloadTextFile, fmtCell } from "@/lib/api";
 import type { SqlQueryResponse, SqlSchemaResponse } from "@/lib/types";
 import MetricHelp from "@/components/MetricHelp";
+import SegmentedControl from "@/components/SegmentedControl";
 import { SqlAutoChartSvg } from "@/components/SvgCharts";
+
+const SQL_VIEW_OPTS = [
+  { id: "table", label: "Table" },
+  { id: "chart", label: "Chart" },
+] as const;
 
 interface Props {
   onInspectTrace: (traceId: string) => void;
@@ -189,36 +193,40 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated, onNotify 
           ))}
         </div>
 
-        {/* Interactive Click-to-Insert Schema Explorer */}
-        {schemaOpen && schema && (
-          <div className="panel-enter grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-4 md:grid-cols-3">
-            {Object.entries(schema.schema).map(([tbl, cols]) => (
-              <div key={tbl} className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5">
-                <button
-                  type="button"
-                  onClick={() => handleInsertToken(tbl)}
-                  className="mb-2 font-mono text-[12px] font-medium text-[var(--text-primary)] hover:underline cursor-pointer"
-                >
-                  {tbl}
-                </button>
-                <div className="space-y-1">
-                  {cols.map((c) => (
+        {/* Interactive Click-to-Insert Schema Explorer (smooth collapse-grid) */}
+        <div className="collapse-grid" data-open={schemaOpen && !!schema ? "true" : "false"}>
+          <div className="collapse-inner">
+            {schema && (
+              <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-4 md:grid-cols-3">
+                {Object.entries(schema.schema).map(([tbl, cols]) => (
+                  <div key={tbl} className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5">
                     <button
-                      key={c.column}
                       type="button"
-                      onClick={() => handleInsertToken(c.column)}
-                      title={c.description}
-                      className="flex w-full items-center justify-between gap-2 rounded-[5px] px-1.5 py-0.5 text-left text-[11px] hover:bg-white cursor-pointer"
+                      onClick={() => handleInsertToken(tbl)}
+                      className="mb-2 font-mono text-[12px] font-medium text-[var(--text-primary)] hover:underline cursor-pointer"
                     >
-                      <span className="font-mono text-[var(--text-primary)]">{c.column}</span>
-                      <span className="text-[10.5px] text-[var(--text-muted)]">{c.type}</span>
+                      {tbl}
                     </button>
-                  ))}
-                </div>
+                    <div className="space-y-1">
+                      {cols.map((c) => (
+                        <button
+                          key={c.column}
+                          type="button"
+                          onClick={() => handleInsertToken(c.column)}
+                          title={c.description}
+                          className="interactive-row flex w-full items-center justify-between gap-2 rounded-[5px] px-1.5 py-0.5 text-left text-[11px] hover:bg-white cursor-pointer"
+                        >
+                          <span className="font-mono text-[var(--text-primary)]">{c.column}</span>
+                          <span className="text-[10.5px] text-[var(--text-muted)]">{c.type}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
-        )}
+        </div>
       </section>
 
       {/* Dark Code AST SQL Console */}
@@ -388,26 +396,13 @@ export default function TextToSqlView({ onInspectTrace, onDataMutated, onNotify 
               {!isBlocked && result.rows.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                   {numericCols.length > 0 && (
-                    <div className="inline-flex rounded-[7px] bg-[var(--bg-well)] p-0.5 text-[11.5px]">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("table")}
-                        className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-1 cursor-pointer ${
-                          viewMode === "table" ? "bg-white font-medium text-[var(--text-primary)] shadow-2xs" : "text-[var(--text-muted)]"
-                        }`}
-                      >
-                        <Table2 className="h-3 w-3" /> Table
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("chart")}
-                        className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-1 cursor-pointer ${
-                          viewMode === "chart" ? "bg-white font-medium text-[var(--text-primary)] shadow-2xs" : "text-[var(--text-muted)]"
-                        }`}
-                      >
-                        <BarChart2 className="h-3 w-3" /> Chart
-                      </button>
-                    </div>
+                    <SegmentedControl
+                      options={SQL_VIEW_OPTS}
+                      value={viewMode}
+                      onChange={setViewMode}
+                      ariaLabel="Switch between table and chart view"
+                      size="xs"
+                    />
                   )}
                   {viewMode === "chart" && numericCols.length > 1 && (
                     <select

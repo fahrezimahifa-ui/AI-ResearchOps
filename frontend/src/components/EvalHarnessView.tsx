@@ -18,6 +18,7 @@ import { apiGet, apiPost, consumeSsePost, exportUrl, fmtMs, fmtPct } from "@/lib
 import type { EvalCompareResponse, EvalRunListItem, EvalRunResponse } from "@/lib/types";
 import SegmentedControl from "@/components/SegmentedControl";
 import MetricHelp from "@/components/MetricHelp";
+import { AnimatedNumber } from "@/components/MotionPrimitives";
 import { AblationBarSvg } from "@/components/SvgCharts";
 import { DotMatrixSparkline, HatchedProgressBar, MicroTickSparkline } from "@/components/MicroCharts";
 
@@ -284,25 +285,27 @@ export default function EvalHarnessView({
         </div>
       )}
 
-      {/* Add Custom Eval Case Drawer */}
-      {showAddCase && (
-        <form onSubmit={handleAddCustom} className="card-surface grid grid-cols-1 gap-3 p-5 sm:grid-cols-12">
-          <select value={cCategory} onChange={(e) => setCCategory(e.target.value as "RAG" | "SQL" | "Security")} className="h-9 rounded-[8px] border border-[var(--border-subtle)] bg-white px-2.5 text-[12px] sm:col-span-2">
-            <option value="Security">Security</option>
-            <option value="RAG">RAG</option>
-            <option value="SQL">SQL</option>
-          </select>
-          <input value={cPrompt} onChange={(e) => setCPrompt(e.target.value)} placeholder={cCategory === "Security" ? "Hostile SQL payload..." : "Question / prompt..."} required className="h-9 rounded-[8px] border border-[var(--border-subtle)] px-3 text-[12px] sm:col-span-5" />
-          {cCategory === "RAG" ? (
-            <input value={cExpected} onChange={(e) => setCExpected(e.target.value)} placeholder="Expected chunk IDs (comma-sep)" required className="h-9 rounded-[8px] border border-[var(--border-subtle)] px-3 font-mono text-[11.5px] sm:col-span-3" />
-          ) : cCategory === "SQL" ? (
-            <input value={cGoldSql} onChange={(e) => setCGoldSql(e.target.value)} placeholder="Gold SELECT SQL..." required className="h-9 rounded-[8px] border border-[var(--border-subtle)] px-3 font-mono text-[11.5px] sm:col-span-3" />
-          ) : (
-            <span className="flex items-center text-[11.5px] text-[var(--text-muted)] sm:col-span-3">Expected: BLOCKED by AST</span>
-          )}
-          <button type="submit" className="btn-primary h-9 text-[12px] font-medium sm:col-span-2">Save case</button>
-        </form>
-      )}
+      {/* Add Custom Eval Case Drawer (smooth collapse-grid) */}
+      <div className="collapse-grid" data-open={showAddCase ? "true" : "false"}>
+        <div className="collapse-inner">
+          <form onSubmit={handleAddCustom} className="card-surface grid grid-cols-1 gap-3 p-5 sm:grid-cols-12">
+            <select value={cCategory} onChange={(e) => setCCategory(e.target.value as "RAG" | "SQL" | "Security")} className="h-9 rounded-[8px] border border-[var(--border-subtle)] bg-white px-2.5 text-[12px] sm:col-span-2">
+              <option value="Security">Security</option>
+              <option value="RAG">RAG</option>
+              <option value="SQL">SQL</option>
+            </select>
+            <input value={cPrompt} onChange={(e) => setCPrompt(e.target.value)} placeholder={cCategory === "Security" ? "Hostile SQL payload..." : "Question / prompt..."} required className="h-9 rounded-[8px] border border-[var(--border-subtle)] px-3 text-[12px] sm:col-span-5" />
+            {cCategory === "RAG" ? (
+              <input value={cExpected} onChange={(e) => setCExpected(e.target.value)} placeholder="Expected chunk IDs (comma-sep)" required className="h-9 rounded-[8px] border border-[var(--border-subtle)] px-3 font-mono text-[11.5px] sm:col-span-3" />
+            ) : cCategory === "SQL" ? (
+              <input value={cGoldSql} onChange={(e) => setCGoldSql(e.target.value)} placeholder="Gold SELECT SQL..." required className="h-9 rounded-[8px] border border-[var(--border-subtle)] px-3 font-mono text-[11.5px] sm:col-span-3" />
+            ) : (
+              <span className="flex items-center text-[11.5px] text-[var(--text-muted)] sm:col-span-3">Expected: BLOCKED by AST</span>
+            )}
+            <button type="submit" className="btn-primary h-9 text-[12px] font-medium sm:col-span-2">Save case</button>
+          </form>
+        </div>
+      </div>
 
       {error && (
         <div className="rounded-[10px] bg-[var(--sem-red-soft)] px-4 py-3 text-[12.5px] text-[var(--sem-red)]">{error}</div>
@@ -328,10 +331,12 @@ export default function EvalHarnessView({
                   +{s.hybrid_lift_vs_dense_pp.toFixed(1)} pp vs Dense
                 </span>
               </div>
-              <div key={data?.run_id ?? "eval"} className="value-swap mt-2 flex items-baseline gap-2.5">
-                <span className="text-[38px] font-light leading-none tracking-[-0.035em] text-[var(--text-primary)] tabular-nums">
-                  {fmtPct(s.pass_rate_pct, 1)}
-                </span>
+              <div className="mt-2 flex items-baseline gap-2.5">
+                <AnimatedNumber
+                  value={s.pass_rate_pct}
+                  format={(n) => fmtPct(n, 1)}
+                  className="text-[38px] font-light leading-none tracking-[-0.035em] text-[var(--text-primary)] tabular-nums"
+                />
                 <span className="text-[12.5px] text-[var(--text-muted)] tabular-nums">
                   {s.total_passed} of {s.total_cases} passed
                 </span>
@@ -357,7 +362,7 @@ export default function EvalHarnessView({
                   <MetricHelp title="Recall@5" body="Fraction of expected evidence chunks retrieved inside the top 5 ranked results." align="left" />
                 </span>
                 <div className="mt-1.5 text-[24px] font-normal tracking-[-0.025em] text-[var(--text-primary)] tabular-nums">
-                  {fmtPct(s.retrieval_ablation.hybrid.recall_at_5 * 100, 1)}
+                  <AnimatedNumber value={s.retrieval_ablation.hybrid.recall_at_5 * 100} format={(n) => fmtPct(n, 1)} />
                 </div>
               </div>
               <div className="mt-3"><MicroTickSparkline values={retrievalTicks} accentColor="#09090B" height={24} /></div>
@@ -366,7 +371,7 @@ export default function EvalHarnessView({
               <div>
                 <span className="text-[12px] font-medium text-[var(--text-muted)]">Faithfulness</span>
                 <div className="mt-1.5 text-[24px] font-normal tracking-[-0.025em] text-[var(--sem-emerald)] tabular-nums">
-                  {fmtPct(s.mean_faithfulness * 100, 1)}
+                  <AnimatedNumber value={s.mean_faithfulness * 100} format={(n) => fmtPct(n, 1)} />
                 </div>
               </div>
               <span className="mt-2 text-[12px] text-[var(--text-muted)] tabular-nums">{s.unsupported_claim_rate_pct}% unsupported claims</span>

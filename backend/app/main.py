@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, text
@@ -111,6 +112,7 @@ app = FastAPI(
     openapi_url=None if settings.disable_docs else "/openapi.json",
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=512)
 app.add_middleware(SecurityHeadersAndBodyLimitMiddleware)
 
 
@@ -196,27 +198,63 @@ def _serialize_trace(run: TraceRun, include_spans: bool = False, db: Session | N
     return data
 
 
+def _fast_corpus_counts(db: Session) -> dict[str, int]:
+    row = db.execute(
+        text(
+            "SELECT "
+            "(SELECT COUNT(*) FROM issuers), "
+            "(SELECT COUNT(*) FROM issuers WHERE market = 'US'), "
+            "(SELECT COUNT(*) FROM issuers WHERE market = 'IDX'), "
+            "(SELECT COUNT(*) FROM financial_statements), "
+            "(SELECT COUNT(*) FROM filings), "
+            "(SELECT COUNT(*) FROM filing_chunks), "
+            "(SELECT COUNT(*) FROM trace_runs), "
+            "(SELECT COUNT(*) FROM eval_runs)"
+        )
+    ).one()
+    return {
+        "issuers": int(row[0] or 0),
+        "us_issuers": int(row[1] or 0),
+        "idx_issuers": int(row[2] or 0),
+        "financial_statements": int(row[3] or 0),
+        "filings": int(row[4] or 0),
+        "filing_chunks": int(row[5] or 0),
+        "traces": int(row[6] or 0),
+        "eval_runs": int(row[7] or 0),
+    }
+
+
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)) -> dict[str, Any]:
+    counts = _fast_corpus_counts(db)
     return {
         "status": "ok",
         "service": "AI-ResearchOps",
         "runtime_mode": settings.runtime_mode,
         "db_dialect": get_db_dialect(db.bind),
-        "issuers": db.query(Issuer).count(),
-        "financial_statements": db.query(FinancialStatement).count(),
-        "filings": db.query(Filing).count(),
-        "filing_chunks": db.query(FilingChunk).count(),
-        "traces": db.query(TraceRun).count(),
-        "eval_runs": db.query(EvalRun).count(),
+        "issuers": counts["issuers"],
+        "financial_statements": counts["financial_statements"],
+        "filings": counts["filings"],
+        "filing_chunks": counts["filing_chunks"],
+        "traces": counts["traces"],
+        "eval_runs": counts["eval_runs"],
     }
 
 
 def _bounded_trace_summary(db: Session) -> dict[str, Any]:
-    total = int(db.query(func.count(TraceRun.trace_id)).scalar() or 0)
-    blocked = int(db.query(func.count(TraceRun.trace_id)).filter(TraceRun.status == "BLOCKED").scalar() or 0)
-    avg_faith = float(db.query(func.avg(TraceRun.faithfulness_score)).filter(TraceRun.faithfulness_score.isnot(None)).scalar() or 0.0)
-    sum_cost = float(db.query(func.sum(TraceRun.est_cost_usd)).scalar() or 0.0)
+    agg = db.execute(
+        text(
+            "SELECT COUNT(*), "
+            "SUM(CASE WHEN status = 'BLOCKED' THEN 1 ELSE 0 END), "
+            "AVG(faithfulness_score), "
+            "COALESCE(SUM(est_cost_usd), 0.0) "
+            "FROM trace_runs"
+        )
+    ).one()
+    total = int(agg[0] or 0)
+    blocked = int(agg[1] or 0)
+    avg_faith = float(agg[2] or 0.0)
+    sum_cost = float(agg[3] or 0.0)
     recent_lats = [
         float(r[0])
         for r in db.query(TraceRun.total_latency_ms).order_by(TraceRun.created_at.desc()).limit(200).all()
@@ -234,6 +272,7 @@ def _bounded_trace_summary(db: Session) -> dict[str, Any]:
 
 @app.get("/api/overview")
 def overview(db: Session = Depends(get_db)) -> dict[str, Any]:
+    counts = _fast_corpus_counts(db)
     summary = _bounded_trace_summary(db)
     latest_eval = db.query(EvalRun).order_by(EvalRun.created_at.desc()).first()
     eval_summary = json.loads(latest_eval.summary_json) if latest_eval else None
@@ -242,12 +281,12 @@ def overview(db: Session = Depends(get_db)) -> dict[str, Any]:
         "runtime_mode": settings.runtime_mode,
         "db_dialect": get_db_dialect(db.bind),
         "corpus": {
-            "issuers": db.query(Issuer).count(),
-            "us_issuers": db.query(Issuer).filter(Issuer.market == "US").count(),
-            "idx_issuers": db.query(Issuer).filter(Issuer.market == "IDX").count(),
-            "financial_statements": db.query(FinancialStatement).count(),
-            "filings": db.query(Filing).count(),
-            "filing_chunks": db.query(FilingChunk).count(),
+            "issuers": counts["issuers"],
+            "us_issuers": counts["us_issuers"],
+            "idx_issuers": counts["idx_issuers"],
+            "financial_statements": counts["financial_statements"],
+            "filings": counts["filings"],
+            "filing_chunks": counts["filing_chunks"],
         },
         "telemetry": {
             k: summary[k]

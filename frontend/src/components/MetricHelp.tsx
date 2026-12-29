@@ -32,7 +32,7 @@ export default function MetricHelp({ title, body, align = "left" }: MetricHelpPr
       {open && (
         <span
           role="tooltip"
-          className={`absolute top-full z-40 mt-2 w-[250px] rounded-[10px] border border-[var(--border-strong)] bg-white p-3 text-left text-[11.5px] font-normal leading-relaxed text-[var(--text-secondary)] shadow-lg ${
+          className={`popover-enter absolute top-full z-40 mt-2 w-[250px] rounded-[10px] border border-[var(--border-strong)] bg-white p-3 text-left text-[11.5px] font-normal leading-relaxed text-[var(--text-secondary)] shadow-lg ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >
