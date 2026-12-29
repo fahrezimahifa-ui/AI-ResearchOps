@@ -78,6 +78,7 @@ export interface RagQueryResponse {
   query: string;
   mode: "hybrid" | "bm25" | "dense";
   runtime_used: string;
+  vector_backend?: string;
   answer: string;
   grounding: {
     faithfulness_score: number;
@@ -92,12 +93,52 @@ export interface RagQueryResponse {
     dense: string | null;
     hybrid: string | null;
   };
+  sql_comparison?: {
+    sql: string;
+    columns: string[];
+    rows: Record<string, string | number | null>[];
+  } | null;
+  hallucination_stress_test?: boolean;
   telemetry: {
     total_latency_ms: number;
     input_tokens: number;
     output_tokens: number;
     est_cost_usd: number;
   };
+}
+
+export interface FilingListItem {
+  filing_id: string;
+  ticker: string;
+  company_name: string;
+  market: string;
+  sector: string;
+  fiscal_period: string;
+  filing_type: string;
+  filing_date: string;
+  title: string;
+  sentiment_polarity: number;
+  uncertainty_index: number;
+  car_5d_pct: number;
+  car_10d_pct: number;
+  car_20d_pct: number;
+  source?: string;
+  is_synthetic_car?: boolean;
+}
+
+export interface FilingChunksResponse {
+  filing_id: string;
+  ticker: string;
+  fiscal_period: string;
+  title: string;
+  chunks: {
+    chunk_id: string;
+    section: string;
+    page_number: number;
+    content: string;
+    token_count: number;
+    citation_tag: string;
+  }[];
 }
 
 export interface SqlRuleCheck {
@@ -115,6 +156,7 @@ export interface SqlAstAudit {
   referenced_tables: string[];
   referenced_columns: string[];
   limit_injected: boolean;
+  was_rewritten?: boolean;
   rewritten_sql: string;
   ast_summary: string;
   rule_checks: SqlRuleCheck[];
@@ -191,9 +233,45 @@ export interface EvalRunResponse {
   run_id: string;
   trace_id?: string | null;
   runtime_mode: string;
+  config?: Record<string, unknown> | null;
   created_at: string | null;
   summary: EvalSummary;
   cases: EvalCaseRow[];
+}
+
+export interface EvalRunListItem {
+  run_id: string;
+  trace_id: string | null;
+  runtime_mode: string;
+  config: Record<string, unknown>;
+  created_at: string | null;
+  total_cases: number;
+  pass_rate_pct: number;
+  total_passed: number;
+  hybrid_recall_at_5: number;
+  mean_faithfulness: number;
+  sql_exact_match_pct: number;
+  security_block_rate_pct: number;
+}
+
+export interface EvalCompareResponse {
+  base_id: string;
+  target_id: string;
+  deltas: {
+    pass_rate_pp: number;
+    hybrid_recall5_pp: number;
+    faithfulness_pp: number;
+    sql_exact_pp: number;
+    security_block_pp: number;
+  };
+  case_changes: {
+    id: string;
+    category: string;
+    prompt: string;
+    change: "IMPROVED" | "REGRESSED" | "ADDED";
+    base_detail: string;
+    target_detail: string;
+  }[];
 }
 
 export interface TraceSpan {
@@ -218,6 +296,7 @@ export interface TraceRun {
   output_tokens: number;
   est_cost_usd: number;
   faithfulness_score: number | null;
+  payload?: Record<string, unknown> | null;
   created_at: string | null;
   spans?: TraceSpan[];
 }
@@ -239,6 +318,8 @@ export interface EventStudyResponse {
   window: string;
   n_filings: number;
   tercile_size: number;
+  is_synthetic_car?: boolean;
+  benchmark_disclosure?: string;
   stats: {
     pearson_r: number;
     pearson_p: number;

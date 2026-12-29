@@ -3,12 +3,30 @@ import type { NextConfig } from "next";
 const isProd = process.env.NODE_ENV === "production";
 const sameOriginApi = process.env.NEXT_PUBLIC_API_URL === "";
 const internalApiProxy = process.env.INTERNAL_API_PROXY_URL;
+const configuredApiUrl = (process.env.NEXT_PUBLIC_API_URL || "").trim();
 
-const connectSrc = sameOriginApi
-  ? "connect-src 'self'"
-  : isProd
-  ? "connect-src 'self' http://127.0.0.1:8002 http://localhost:8002"
-  : "connect-src 'self' http://127.0.0.1:8002 http://localhost:8002 ws://127.0.0.1:3002 ws://localhost:3002";
+function extractOrigin(raw: string): string | null {
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
+const apiOrigin = extractOrigin(configuredApiUrl);
+const connectOrigins = new Set<string>(["'self'"]);
+if (!sameOriginApi) {
+  connectOrigins.add("http://127.0.0.1:8002");
+  connectOrigins.add("http://localhost:8002");
+  if (apiOrigin) connectOrigins.add(apiOrigin);
+  if (!isProd) {
+    connectOrigins.add("ws://127.0.0.1:3002");
+    connectOrigins.add("ws://localhost:3002");
+  }
+}
+
+const connectSrc = `connect-src ${Array.from(connectOrigins).join(" ")}`;
 
 const cspDirectives = [
   "default-src 'self'",
@@ -41,7 +59,7 @@ const nextConfig: NextConfig = {
   compress: true,
   images: { unoptimized: true },
   experimental: {
-    optimizePackageImports: ["lucide-react", "recharts"],
+    optimizePackageImports: ["lucide-react"],
   },
   async headers() {
     return [

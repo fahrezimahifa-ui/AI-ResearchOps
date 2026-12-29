@@ -4,7 +4,7 @@
 
 ![AI-ResearchOps Filing RAG Copilot](docs/screenshots/rag-copilot.png)
 
-`AI-ResearchOps` is an end-to-end, cross-domain applied AI governance & financial research platform combining **Production AI/LLM Engineering (`Hybrid BM25 + pgvector/SVD + RRF k=60 + OTel Tracing`)**, **Data Safety & Evaluation (`sqlglot AST Guard + 55-Case Golden Harness`)**, and **Quantitative Finance (`Loughran-McDonald Tone vs Post-Filing CAR Event Study`)** in a single, zero-API-key reproducible monorepo.
+`AI-ResearchOps` is an end-to-end, cross-domain applied AI governance & financial research platform combining **Production AI/LLM Engineering (`Cached Hybrid BM25 + pgvector/SVD + RRF k=60 + SSE Streaming + OTel Tracing`)**, **Data Safety & Evaluation (`sqlglot AST Guard + 55+ Case Concurrent Harness`)**, and **Quantitative Finance (`Loughran-McDonald Tone vs Post-Filing CAR Event Study`)** in a single, zero-API-key reproducible monorepo.
 
 Designed in a **Vercel / Linear Crisp Monochrome Light** aesthetic with Perplexity-style numbered citations and Calm-Product motion craft, `AI-ResearchOps` completes the Triple-Threat flagship trilogy alongside [`FinPulse-OS`](https://github.com/fahrezimahifa-ui/FinPulse-OS) (dark-mode OLAP quant terminal) and [`LedgerGuard`](https://github.com/fahrezimahifa-ui/LedgerGuard) (cool porcelain OLTP payment & risk console).
 
@@ -16,7 +16,7 @@ Designed in a **Vercel / Linear Crisp Monochrome Light** aesthetic with Perplexi
 
 ```mermaid
 flowchart LR
-    UI["Next.js 15 Research Desk\n(Paper & Ink Light Mode,\nTypeScript, Tailwind v4, Recharts)"]
+    UI["Next.js 15 Research Desk\n(Monochrome Editorial Light,\nTypeScript, Tailwind v4, Custom SVG)"]
     API["FastAPI Core (:8002)\n(RAG, SQL Guard, Eval, Traces, Quant)"]
     RAG["Hybrid Retriever\n(BM25 + Dense SVD/pgvector\n+ RRF k=60 + Grounding Judge)"]
     AST["sqlglot AST Guard\n(7 Invariants + LIMIT 100\n+ Read-Only DB Lock)"]
@@ -39,12 +39,12 @@ flowchart LR
 ```
 
 ### Key Layers
-- **Dual-Mode Zero-Key Engine:** Runs 100% locally with zero API keys (BM25Okapi + 128-dim L2-normalized SVD dense vectors + deterministic extractive synthesis + lexical/numeric claim grounding judge). Setting `GEMINI_API_KEY` upgrades synthesis and NL-to-SQL transparently to `gemini-2.5-flash`.
-- **US + IDX Blue-Chip Corpus (`12` Issuers, `36` Statements, `24` Filings, `120` Chunks):** Balanced coverage across US (`AAPL`, `MSFT`, `NVDA`, `JPM`, `AMZN`, `GOOGL`) and IDX (`BBCA.JK`, `BBRI.JK`, `BMRI.JK`, `TLKM.JK`, `ASII.JK`, `ICBP.JK`) covering FY2023–FY2025 normalized financials and multi-section filings (`MD&A`, `Segment Performance`, `Risk Factors`, `Capital Allocation`, `Guidance & Outlook`).
-- **Governed `sqlglot` AST Text-to-SQL (`backend/app/sql_guard/`):** Enforces 7 structural safety invariants (`single_statement`, `select_only_root`, `allowlisted_tables`, `blocked_functions`, `subquery_depth_limit`, automatic `LIMIT 100` AST rewrite, and database-level read-only session locking). Blocks DDL/DML/exfiltration/DoS attacks before touching a cursor.
-- **55-Case Automated Eval Harness (`backend/app/eval/`):** Runs live ablations comparing `BM25-only`, `Dense-only`, and `Hybrid RRF` across 35 RAG queries (`Recall@5`, `MRR`, `NDCG@5`, latency), 12 exact-execution-match SQL cases, and 8 adversarial injection attacks.
-- **OpenTelemetry Span Waterfall (`backend/app/telemetry/`):** Persists hierarchical W3C-style trace IDs, span offsets, durations, token usage, cost estimates, and safety verdicts inspectable interactively from any module.
-- **Loughran-McDonald Filing Tone Event Study (`backend/app/quant/`):** Computes actual sentiment polarity and uncertainty index directly from seeded filing prose, running OLS regression, Pearson $r$, Spearman $\rho$, Welch $t$-test, and `t-1` to `t+20` CAR drift trajectories across `ALL`, `US`, and `IDX` universes.
+- **Dual-Mode Zero-Key Engine + Session BYOK:** Runs 100% locally with zero API keys (cached singleton BM25Okapi + 128-dim L2-normalized SVD dense vectors + deterministic extractive synthesis + unit-aware claim grounding judge). Optional Gemini API keys can be entered via `.env` or the browser-only **Settings (`sessionStorage`)** drawer (`X-Gemini-Api-Key` header, never logged or persisted server-side).
+- **Streaming Unified Research Desk + BYOD/EDGAR Ingestion (`backend/app/routes_v2.py`):** `POST /api/rag/stream` streams staged events (`retrieving -> sql_lookup -> synthesizing -> verifying -> done`), combining cited prose with inline `sqlglot`-verified financial comparison tables, multi-turn threads, a **Hallucination Stress Test** toggle, **Slide-Over Full Filing Reader** (`/api/filings/{id}/chunks`), Markdown brief export, and BYOD `.txt`/`.md`/HTTPS SEC EDGAR ingestion with real Loughran-McDonald tone scoring.
+- **Governed `sqlglot` AST Text-to-SQL (`backend/app/sql_guard/`):** Enforces 7 structural safety invariants (`single_statement`, `select_only_root` allowing read-only `UNION`/`INTERSECT`/`EXCEPT` while blocking implicit/explicit Cartesian joins, `allowlisted_tables`, `blocked_functions`, `subquery_depth_limit`, automatic `LIMIT 100` AST rewrite, and DB-level read-only locking). Interactive UI includes a collapsible **Schema & Click-to-Insert Explorer**, **Canonical SQL / LIMIT Diff Banner**, `Cmd+Enter` run, **Table / Chart toggle**, and formula-safe **Query Results CSV Export**.
+- **55+ Case Concurrent Eval Harness (`backend/app/eval/`):** Streams live SSE progress across bounded concurrent workers (`BM25`, `Dense`, `Hybrid RRF`), supports **Run-vs-Run regression diffing**, `Pass`/`Miss` filtering, expandable case inspection (`Debug in Research`), custom test-case CRUD, and persisted `trace_id`/`config_json`.
+- **OpenTelemetry Span Waterfall (`backend/app/telemetry/`):** Bounded SQL telemetry aggregates, hierarchical span waterfall, **Full I/O Payload** inspector, and **OTLP JSON** export (`/api/traces/{id}/otlp`).
+- **Loughran-McDonald Filing Tone Event Study (`backend/app/quant/`):** Computes actual tone polarity and uncertainty directly from filing prose, running OLS regression, Pearson $r$, Spearman $\rho$, Welch $t$-test, and `t-1` to `t+20` CAR drift trajectories (with explicit synthetic benchmark CAR disclosure), filtered CSV exports, and an interactive **Lexicon-Highlighted Prose Drawer**.
 
 ---
 
@@ -60,9 +60,23 @@ flowchart LR
 
 ---
 
-## Verified Benchmark Metrics *(2026-12-20)*
+## v2.0 Frontier Upgrade Summary *(2026-12-29, `feat/v2-frontier`)*
 
-- **Automated Test Suite (`pytest -v`):** **`23/23` passed** (corpus counts, API health, Hybrid RRF superiority, multi-issuer comparison fairness, citation coverage, grounding judge catching unsupported claims, all 8 adversarial SQL blocks with zero premature `LIMIT` injection, automatic `LIMIT 100` rewrite on safe unbounded queries, full 55-case eval, event study invariants, trace waterfall, and 4 CSV exports).
+| Metric | v1.0.0 Baseline | v2.0 Frontier | Change |
+| :--- | :---: | :---: | :---: |
+| **Cold Boot `/api/health`** | `14,980.4 ms` | **`5,928.6 ms`** | **2.5×** faster (fixed `seed_database()` check) |
+| **`POST /api/rag/query` (cold / warm)** | `336.0 / 366.8 ms` | **`26.6 / 18.3 ms`** (`5.2 ms` UI trace!) | **12.6×–20.0×** faster (cached singleton, single-pass compare) |
+| **`GET /api/eval/latest`** | `25.0 ms` | **`6.7 ms`** | **3.7×** faster |
+| **Dead Dependencies Removed** | `pandas` (`~68 MB`) + `local_embed_index.pkl` (`3.04 MB`) + `recharts` (`40 pkgs`) | **All removed** | Zero unused heavy deps; custom inline SVG charts |
+| **Next.js Production Build** | Recharts bundle | **`21.4 kB` (`124 kB` First Load JS)** | Zero blank reduced-motion charts |
+| **Automated Test Suite (`pytest`)** | `28/28` | **`34/34`** | Added v2 streaming, BYOD, SSRF, `UNION`, stress-test & OTLP tests |
+| **Production Browser Errors** | — | **`0` console / `0` page / `0` failed requests** | Verified via `next start` Playwright QA (`⌘K`, Settings, `?tab=sql`) |
+
+---
+
+## Verified Benchmark Metrics *(2026-12-20 / v2.0 2026-12-29)*
+
+- **Automated Test Suite (`pytest -v`):** **`34/34` passed** (corpus counts, API health, Hybrid RRF superiority, multi-issuer comparison fairness, citation coverage, unit-aware numeric grounding & hallucination stress test, all 8 adversarial SQL blocks + `UNION`/`INTERSECT`/`EXCEPT` + implicit Cartesian join block, automatic `LIMIT 100` rewrite, BYOD ingest/retrieve/delete + SSRF guard, concurrent SSE eval stream, run diffing & custom cases, event study invariants, trace waterfall + OTLP export, filtered CSV exports, and zero BYOK key leakage).
 - **55-Case Golden Evaluation (`python benchmark/run_eval_benchmark.py`):** **`52/55` passed (`94.5%`)**
   - `BM25-Only`: Recall@5 **`0.9048`**, MRR **`0.9095`**, NDCG@5 **`0.8637`**, p95 **`11.26 ms`**
   - `Dense-Only`: Recall@5 **`0.9095`**, MRR **`0.8724`**, NDCG@5 **`0.8493`**, p95 **`10.81 ms`**
@@ -133,7 +147,19 @@ docker compose up --build -d
 | `GET /api/eval/latest` & `POST /api/eval/run` | Retrieve or execute live 55-case benchmark across all 3 retrieval modes |
 | `GET /api/traces` & `GET /api/traces/{trace_id}` | List traces and fetch hierarchical span waterfall details |
 | `GET /api/event-study` | OLS, Pearson, Spearman, Welch t-test & daily CAR drift (`market`, `window`) |
-| `GET /api/exports/{dataset}.csv` | CSV downloads (`financials`, `event_study`, `eval_cases`, `traces`) |
+| `GET /api/exports/{dataset}.csv` | CSV downloads (`financials`, `event_study?market=&window=`, `eval_cases`, `traces`) |
+| `POST /api/rag/stream` | SSE streaming unified RAG + optional `sqlglot`-verified SQL comparison table |
+| `POST /api/filings/ingest` & `/ingest-url` | BYOD `.txt`/`.md` upload or HTTPS-allowlisted SEC EDGAR filing import |
+| `DELETE /api/filings/{filing_id}` | Remove BYOD filings (seed corpus protected with `403`) & refresh cache |
+| `POST /api/eval/stream` | Concurrent SSE streaming benchmark run with live progress events |
+| `GET /api/eval/runs` & `/compare` | Run history and run-vs-run regression diffing |
+| `GET\|POST\|DELETE /api/eval/custom-cases` | Manage user-defined RAG, SQL, and Security eval cases |
+| `GET /api/traces/{trace_id}/otlp` | OpenTelemetry `resourceSpans` JSON export |
+| `GET /api/event-study/filing/{filing_id}/prose` | Loughran-McDonald highlighted filing prose spans |
+
+### Optional Cross-App & Security Env Vars
+- `NEXT_PUBLIC_FINPULSE_URL`, `NEXT_PUBLIC_LEDGERGUARD_URL` — optional cross-app links (degrade cleanly solo).
+- `AIRESEARCH_TRUST_PROXY_HEADERS` (`false` default; `true` in `docker/entrypoint.sh` behind reverse proxy).
 
 ---
 

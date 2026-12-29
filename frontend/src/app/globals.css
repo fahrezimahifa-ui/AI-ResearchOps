@@ -152,9 +152,11 @@ body {
   border-radius: 9999px;
 }
 
-:focus-visible {
-  outline: 2px solid #09090B;
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid #09090B;
+    outline-offset: 2px;
+  }
 }
 
 .collapse-grid {

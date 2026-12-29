@@ -180,3 +180,12 @@ Evaluated alongside Pearson $r$, Spearman $\rho$, and a Welch two-sample $t$-tes
 - **MRR (Mean Reciprocal Rank):** Average of `1 / rank` of the first relevant retrieved document across evaluation queries.
 - **NDCG@5:** Normalized Discounted Cumulative Gain evaluating both presence and rank ordering of relevant passages in the top 5.
 - **RRF (Reciprocal Rank Fusion):** Rank-based fusion combining sparse BM25 and dense vector rankings without score-scale distortion.
+
+---
+
+## 6. v2.0 Frontier Upgrade Summary *(2026-12-29)*
+
+- **Cached Singleton Retriever & True `pgvector` ANN:** `get_retriever(db)` caches the BM25 IDF/TFs and TF-IDF+SVD(128) index keyed by corpus fingerprint (`(db_url, count, max_chunk_id)`), eliminating the per-request rebuild gap and 3 redundant `mode_top1_compare` calls (`rag_query_cold`: `336.0 -> 26.6 ms`, `rag_query_warm`: `366.8 -> 18.3 ms`, UI trace `5.2–17.3 ms`). On PostgreSQL, `_dense_scores_pgvector()` executes native `embedding_vec <=> CAST(:qvec AS vector)` cosine ANN ranking directly in SQL.
+- **Weight & Cold-Start Cleanup:** Removed unused `pandas` (`~68 MB`), deleted orphan `data/local_embed_index.pkl` (`3.04 MB`), fixed `seed_database()` idempotency check (cutting cold boot `14,980.4 -> 5,928.6 ms`), and uninstalled `recharts` (`-40` pkgs / `394 KB`) in favor of bespoke zero-animation-lag inline SVG charts (`AblationBarSvg`, `ScatterOlsSvg`, `CarDriftSvg`, `SqlAutoChartSvg`).
+- **Frontier Workflows & Governance:** Added SSE streaming unified RAG+SQL desk (`POST /api/rag/stream`), concurrent SSE eval runner (`POST /api/eval/stream`), run-vs-run diffing, custom eval cases, unit-aware numeric grounding + hallucination stress test, `UNION`/`INTERSECT`/`EXCEPT` + implicit Cartesian join blocking in `sqlglot`, BYOD/EDGAR filing ingestion with SSRF allowlist and orphan issuer cleanup, session-only `X-Gemini-Api-Key` BYOK header, Full-Payload trace I/O + OTLP export, lexicon-highlighted prose drawer, filtered CSV exports, preserved mounted tabs, `⌘K` palette, `?` tooltips, and split-origin CSP / `Dockerfile.vercel` proxy fixes.
+- **Verification:** `34/34 pytest` passed, `next build` `/` `21.4 kB` (`124 kB` First Load JS), `0` console/page/network errors across `1440px` / `768px` / `390px`.
