@@ -8,7 +8,53 @@ import httpx
 from app.config import settings
 from app.rag.retriever import tokenize
 
-NUMBER_RE = re.compile(r"\$?\d+(?:[.,]\d+)?%?[BMK]?")
+NUMBER_RE = re.compile(r"\$?\d+(?:[.,]\d+)?%?(?:\s?(?:bps|billion|million|bn|m|b|k))?", re.IGNORECASE)
+
+
+def _canonical_numeric_values(raw_text: str) -> set[float]:
+    """Extract numeric tokens normalized to common financial units ($7.48B == 7480M, 1.7% == 170 bps)."""
+    vals: set[float] = set()
+    for m in NUMBER_RE.finditer(raw_text):
+        tok = m.group(0).lower().replace(",", "").replace("$", "").strip()
+        if not tok:
+            continue
+        mult = 1.0
+        if tok.endswith("billion"):
+            mult = 1e9
+            num_s = tok[:-7].strip()
+        elif tok.endswith("million"):
+            mult = 1e6
+            num_s = tok[:-7].strip()
+        elif tok.endswith("bps"):
+            mult = 0.01  # 100 bps == 1.0%
+            num_s = tok[:-3].strip()
+        elif tok.endswith("bn"):
+            mult = 1e9
+            num_s = tok[:-2].strip()
+        elif tok.endswith("b"):
+            mult = 1e9
+            num_s = tok[:-1].strip()
+        elif tok.endswith("m"):
+            mult = 1e6
+            num_s = tok[:-1].strip()
+        elif tok.endswith("k"):
+            mult = 1e3
+            num_s = tok[:-1].strip()
+        elif tok.endswith("%"):
+            mult = 1.0
+            num_s = tok[:-1].strip()
+        else:
+            num_s = tok
+        try:
+            v = float(num_s)
+            vals.add(round(v, 4))
+            if mult != 1.0:
+                vals.add(round(v * mult, 2))
+                if mult == 1e9:
+                    vals.add(round(v * 1000.0, 2))  # also match millions scale
+        except ValueError:
+            continue
+    return vals
 
 
 def verify_claim_grounding(claims: list[dict[str, Any]], chunks_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -52,9 +98,21 @@ def verify_claim_grounding(claims: list[dict[str, Any]], chunks_by_id: dict[str,
         overlap = claim_toks & src_toks
         ratio = len(overlap) / max(len(claim_toks), 1)
 
-        claim_nums = {n.lower() for n in NUMBER_RE.findall(text)}
-        src_nums = {n.lower() for n in NUMBER_RE.findall(src_text)}
-        nums_ok = all(n in src_nums or n.rstrip("%bmk") in src_text for n in claim_nums) if claim_nums else True
+        claim_nums = {n.lower().strip() for n in NUMBER_RE.findall(text)}
+        src_canonical = _canonical_numeric_values(src_text)
+        if claim_nums:
+            nums_ok = True
+            for raw_n in claim_nums:
+                if raw_n in src_text or raw_n.rstrip("%bmk ") in src_text:
+                    continue
+                claim_c = _canonical_numeric_values(raw_n)
+                if not claim_c or not any(
+                    abs(cv - sv) <= max(1e-3, abs(sv) * 0.002) for cv in claim_c for sv in src_canonical
+                ):
+                    nums_ok = False
+                    break
+        else:
+            nums_ok = True
 
         if nums_ok and ratio >= 0.45:
             status = "GROUNDED"
@@ -187,7 +245,11 @@ def _try_synthesize_gemini(query: str, chunks: list[dict[str, Any]]) -> tuple[st
         return None
 
 
-def synthesize_and_verify(query: str, chunks: list[dict[str, Any]]) -> dict[str, Any]:
+def synthesize_and_verify(
+    query: str,
+    chunks: list[dict[str, Any]],
+    hallucination_stress_test: bool = False,
+) -> dict[str, Any]:
     if not chunks:
         return {
             "answer": "No matching filing passages were found for the active filters. Clear the ticker or market filter and run the query again.",
@@ -206,6 +268,22 @@ def synthesize_and_verify(query: str, chunks: list[dict[str, Any]]) -> dict[str,
         in_tok = sum(c["token_count"] for c in chunks[:4]) + len(query.split())
         out_tok = len(answer.split())
         runtime_used = "local_deterministic"
+
+    if hallucination_stress_test and chunks:
+        ref = chunks[0]
+        fake_claim = f"[STRESS TEST] Unverified projection claims {ref['ticker']} generated $99.9B extra cash flow with 48.5% dividend yield."
+        claims.append(
+            {
+                "text": fake_claim,
+                "chunk_id": ref["chunk_id"],
+                "citation_tag": ref["citation_tag"],
+                "ticker": ref["ticker"],
+                "fiscal_period": ref["fiscal_period"],
+                "section": ref["section"],
+                "page_number": ref["page_number"],
+            }
+        )
+        answer = f"{answer}\n\n{fake_claim} {ref['citation_tag']}"
 
     chunks_by_id = {c["chunk_id"]: c for c in chunks}
     grounding = verify_claim_grounding(claims, chunks_by_id)

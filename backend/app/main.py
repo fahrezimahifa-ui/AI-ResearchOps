@@ -12,16 +12,18 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
-from app.config import settings
-from app.db.database import SessionLocal, get_db, get_db_dialect, init_db, readonly_connection
+from app.config import reset_request_gemini_key, set_request_gemini_key, settings
+from app.db.database import SessionLocal, ensure_additive_columns, get_db, get_db_dialect, init_db, readonly_connection
 from app.db.models import EvalRun, Filing, FilingChunk, FinancialStatement, Issuer, TraceRun, TraceSpan
 from app.db.seed_corpus import seed_database
 from app.eval.runner import run_golden_evaluation
 from app.quant.event_study import compute_event_study
-from app.rag.retriever import HybridRetriever
+from app.rag.retriever import get_retriever
 from app.rag.synthesizer import synthesize_and_verify
+from app.routes_v2 import router as v2_router
 from app.security import SecurityHeadersAndBodyLimitMiddleware, csv_safe_cell, enforce_rate_limit
 from app.sql_guard.ast_guard import ALLOWLISTED_TABLES, validate_and_rewrite_sql
 from app.sql_guard.nl_to_sql import RED_TEAM_PRESETS, SAMPLE_QUESTIONS, SCHEMA_DESCRIPTION, generate_sql_from_question
@@ -30,12 +32,16 @@ from app.telemetry.tracer import TraceContext
 logger = logging.getLogger("airesearchops.api")
 
 
+def _ensure_additive_columns() -> None:
+    ensure_additive_columns()
+
+
 def _bootstrap_initial_telemetry(db: Session) -> None:
     if db.query(TraceRun).count() > 0 and db.query(EvalRun).count() > 0:
         return
     # Run 1 representative RAG trace
     if db.query(TraceRun).count() == 0:
-        retriever = HybridRetriever(db)
+        retriever = get_retriever(db)
         q1 = "Compare BBCA.JK FY2025 CASA ratio and NPL discipline with JPM credit caution"
         tr1 = TraceContext("rag", "hybrid_query", q1)
         with tr1.span("hybrid_retrieval_rrf", attributes={"mode": "hybrid", "top_k": 5}):
@@ -86,9 +92,12 @@ def _bootstrap_initial_telemetry(db: Session) -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    _ensure_additive_columns()
     with SessionLocal() as db:
         seed_database(db)
         _bootstrap_initial_telemetry(db)
+        # Warm cached retriever singleton once at boot
+        _ = get_retriever(db)
     yield
 
 
@@ -103,15 +112,29 @@ app = FastAPI(
 )
 
 app.add_middleware(SecurityHeadersAndBodyLimitMiddleware)
+
+
+@app.middleware("http")
+async def _byok_gemini_header_middleware(request: Request, call_next):
+    # Ephemeral request-scoped BYOK key: never logged or persisted to disk/DB
+    hdr_key = request.headers.get("x-gemini-api-key")
+    tok = set_request_gemini_key(hdr_key)
+    try:
+        return await call_next(request)
+    finally:
+        reset_request_gemini_key(tok)
+
+
 cors_kwargs: dict[str, Any] = {
     "allow_origins": settings.parsed_cors_origins,
     "allow_credentials": False,
-    "allow_methods": ["GET", "POST", "OPTIONS"],
-    "allow_headers": ["Content-Type", "Accept"],
+    "allow_methods": ["GET", "POST", "DELETE", "OPTIONS"],
+    "allow_headers": ["Content-Type", "Accept", "X-Gemini-Api-Key"],
 }
 if settings.cors_origin_regex:
     cors_kwargs["allow_origin_regex"] = settings.cors_origin_regex
 app.add_middleware(CORSMiddleware, **cors_kwargs)
+app.include_router(v2_router)
 
 
 @app.exception_handler(Exception)
@@ -126,6 +149,7 @@ class RagQueryRequest(BaseModel):
     ticker: str | None = Field(default=None, max_length=16, pattern=r"^[A-Za-z0-9._-]{1,16}$")
     market: str | None = Field(default=None, pattern="^(ALL|US|IDX|all|us|idx)$")
     top_k: int = Field(default=5, ge=1, le=10)
+    hallucination_stress_test: bool = False
 
 
 class SqlQueryRequest(BaseModel):
@@ -147,6 +171,7 @@ def _serialize_trace(run: TraceRun, include_spans: bool = False, db: Session | N
         "output_tokens": run.output_tokens,
         "est_cost_usd": run.est_cost_usd,
         "faithfulness_score": run.faithfulness_score,
+        "payload": json.loads(run.payload_json) if include_spans and run.payload_json else None,
         "created_at": run.created_at.isoformat() if run.created_at else None,
     }
     if include_spans and db is not None:
@@ -187,12 +212,29 @@ def health(db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
+def _bounded_trace_summary(db: Session) -> dict[str, Any]:
+    total = int(db.query(func.count(TraceRun.trace_id)).scalar() or 0)
+    blocked = int(db.query(func.count(TraceRun.trace_id)).filter(TraceRun.status == "BLOCKED").scalar() or 0)
+    avg_faith = float(db.query(func.avg(TraceRun.faithfulness_score)).filter(TraceRun.faithfulness_score.isnot(None)).scalar() or 0.0)
+    sum_cost = float(db.query(func.sum(TraceRun.est_cost_usd)).scalar() or 0.0)
+    recent_lats = [
+        float(r[0])
+        for r in db.query(TraceRun.total_latency_ms).order_by(TraceRun.created_at.desc()).limit(200).all()
+    ] or [0.0]
+    return {
+        "total_traces": total,
+        "p50_latency_ms": round(float(np.percentile(recent_lats, 50)), 2),
+        "p95_latency_ms": round(float(np.percentile(recent_lats, 95)), 2),
+        "avg_faithfulness": round(avg_faith, 4),
+        "cumulative_cost_usd": round(sum_cost, 6),
+        "blocked_unsafe_sql": blocked,
+        "blocked_count": blocked,
+    }
+
+
 @app.get("/api/overview")
 def overview(db: Session = Depends(get_db)) -> dict[str, Any]:
-    traces = db.query(TraceRun).order_by(TraceRun.created_at.desc()).all()
-    lats = [t.total_latency_ms for t in traces] or [0.0]
-    faiths = [t.faithfulness_score for t in traces if t.faithfulness_score is not None]
-    blocked_sql = sum(1 for t in traces if t.status == "BLOCKED")
+    summary = _bounded_trace_summary(db)
     latest_eval = db.query(EvalRun).order_by(EvalRun.created_at.desc()).first()
     eval_summary = json.loads(latest_eval.summary_json) if latest_eval else None
 
@@ -208,12 +250,8 @@ def overview(db: Session = Depends(get_db)) -> dict[str, Any]:
             "filing_chunks": db.query(FilingChunk).count(),
         },
         "telemetry": {
-            "total_traces": len(traces),
-            "p50_latency_ms": round(float(np.percentile(lats, 50)), 2),
-            "p95_latency_ms": round(float(np.percentile(lats, 95)), 2),
-            "avg_faithfulness": round(float(np.mean(faiths)), 4) if faiths else 0.0,
-            "cumulative_cost_usd": round(sum(t.est_cost_usd for t in traces), 6),
-            "blocked_unsafe_sql": blocked_sql,
+            k: summary[k]
+            for k in ("total_traces", "p50_latency_ms", "p95_latency_ms", "avg_faithfulness", "cumulative_cost_usd", "blocked_unsafe_sql")
         },
         "latest_eval": eval_summary,
     }
@@ -260,6 +298,8 @@ def list_filings(
                 "car_5d_pct": f.car_5d_pct,
                 "car_10d_pct": f.car_10d_pct,
                 "car_20d_pct": f.car_20d_pct,
+                "source": getattr(f, "source", "seed"),
+                "is_synthetic_car": bool(getattr(f, "is_synthetic_car", 1)),
             }
             for f, i in rows
         ],
@@ -300,7 +340,7 @@ def get_filing_chunks(filing_id: str, db: Session = Depends(get_db)) -> dict[str
 def rag_query(req: RagQueryRequest, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
     enforce_rate_limit(request, "rag_query", limit=45, window_sec=60)
     tracer = TraceContext("rag", f"{req.mode}_query", req.query)
-    retriever = HybridRetriever(db)
+    retriever = get_retriever(db)
 
     with tracer.span("tokenize_and_filter", attributes={"market": req.market or "ALL", "ticker": req.ticker or "ALL"}):
         pass
@@ -309,51 +349,53 @@ def rag_query(req: RagQueryRequest, request: Request, db: Session = Depends(get_
         f"retrieval_{req.mode}",
         attributes={"mode": req.mode, "top_k": req.top_k, "corpus_chunks": retriever.n_docs},
     ) as sp_ret:
-        hits = retriever.retrieve(
+        hits, mode_preview, vec_backend = retriever.retrieve_with_compare(
             query=req.query,
             mode=req.mode,
             top_k=req.top_k,
             ticker=req.ticker,
             market=req.market,
+            db=db,
         )
         sp_ret["hits_returned"] = len(hits)
+        sp_ret["vector_backend"] = vec_backend
         if hits:
             sp_ret["top1_chunk"] = hits[0]["chunk_id"]
             sp_ret["top1_rrf"] = hits[0]["rrf_score"]
 
     with tracer.span("synthesis_and_grounding_judge") as sp_syn:
-        synth = synthesize_and_verify(req.query, hits)
+        synth = synthesize_and_verify(req.query, hits, hallucination_stress_test=req.hallucination_stress_test)
         g = synth["grounding"]
         sp_syn["runtime_used"] = synth["runtime_used"]
         sp_syn["faithfulness_score"] = g["faithfulness_score"]
         sp_syn["unsupported_claims"] = g["unsupported_claims_count"]
+        sp_syn["hallucination_stress_test"] = req.hallucination_stress_test
 
     tracer.runtime_mode = synth["runtime_used"]
     tracer.add_cost(synth["input_tokens"], synth["output_tokens"])
     tracer.faithfulness_score = g["faithfulness_score"]
-    trace_id = tracer.persist(db)
-
-    # Compute side-by-side top-1 telemetry across all 3 modes for UI comparison strip
-    mode_preview = {
-        m: (
-            retriever.retrieve(req.query, mode=m, top_k=1, ticker=req.ticker, market=req.market)[0]["chunk_id"]
-            if hits
-            else None
-        )
-        for m in ("bm25", "dense", "hybrid")
+    tracer.payload = {
+        "prompt": req.query,
+        "context_chunks": [h["chunk_id"] for h in hits[:5]],
+        "output_preview": synth["answer"][:1600],
+        "vector_backend": vec_backend,
+        "hallucination_stress_test": req.hallucination_stress_test,
     }
+    trace_id = tracer.persist(db)
 
     return {
         "trace_id": trace_id,
         "query": req.query,
         "mode": req.mode,
         "runtime_used": synth["runtime_used"],
+        "vector_backend": vec_backend,
         "answer": synth["answer"],
         "grounding": g,
         "retrieved_chunks": hits,
         "mode_top1_compare": mode_preview,
+        "hallucination_stress_test": req.hallucination_stress_test,
         "telemetry": {
-            "total_latency_ms": round((tracer.input_tokens * 0) + sum(s["duration_ms"] for s in tracer._spans), 2),
+            "total_latency_ms": round(sum(s["duration_ms"] for s in tracer._spans), 2),
             "input_tokens": synth["input_tokens"],
             "output_tokens": synth["output_tokens"],
             "est_cost_usd": round(tracer.est_cost_usd, 6),
@@ -423,6 +465,14 @@ def sql_query(req: SqlQueryRequest, request: Request, db: Session = Depends(get_
         tracer.status = "BLOCKED"
 
     tracer.runtime_mode = runtime_used
+    tracer.payload = {
+        "prompt": req.question or "",
+        "sql_input": generated_sql,
+        "sql_rewritten": audit["rewritten_sql"],
+        "verdict": audit["verdict"],
+        "row_count": len(rows_out),
+        "output_preview": f"{audit['verdict']} ({len(rows_out)} rows)" if exec_error is None else exec_error,
+    }
     trace_id = tracer.persist(db)
 
     return {
@@ -446,7 +496,9 @@ def get_latest_eval(db: Session = Depends(get_db)) -> dict[str, Any]:
         return run_golden_evaluation(db, record_trace=True)
     return {
         "run_id": latest.run_id,
+        "trace_id": latest.trace_id,
         "runtime_mode": latest.runtime_mode,
+        "config": json.loads(latest.config_json) if latest.config_json else None,
         "created_at": latest.created_at.isoformat() if latest.created_at else None,
         "total_cases": latest.total_cases,
         "summary": json.loads(latest.summary_json),
@@ -470,17 +522,11 @@ def list_traces(
     if module and module.lower() in {"rag", "sql", "eval", "quant"}:
         q = q.filter(TraceRun.module == module.lower())
     runs = q.order_by(TraceRun.created_at.desc()).limit(limit).all()
-    all_runs = db.query(TraceRun).all()
-    lats = [r.total_latency_ms for r in all_runs] or [0.0]
-    faiths = [r.faithfulness_score for r in all_runs if r.faithfulness_score is not None]
+    summary = _bounded_trace_summary(db)
     return {
         "summary": {
-            "total_traces": len(all_runs),
-            "p50_latency_ms": round(float(np.percentile(lats, 50)), 2),
-            "p95_latency_ms": round(float(np.percentile(lats, 95)), 2),
-            "avg_faithfulness": round(float(np.mean(faiths)), 4) if faiths else 0.0,
-            "cumulative_cost_usd": round(sum(r.est_cost_usd for r in all_runs), 6),
-            "blocked_count": sum(1 for r in all_runs if r.status == "BLOCKED"),
+            k: summary[k]
+            for k in ("total_traces", "p50_latency_ms", "p95_latency_ms", "avg_faithfulness", "cumulative_cost_usd", "blocked_count")
         },
         "traces": [_serialize_trace(r) for r in runs],
     }
@@ -500,7 +546,13 @@ def event_study(
     window: str = Query(default="5d", pattern="^(5d|10d|20d)$"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return compute_event_study(db, market=market, window=window)
+    res = compute_event_study(db, market=market, window=window)
+    res["is_synthetic_car"] = True
+    res["benchmark_disclosure"] = (
+        "Abnormal returns (CAR) use deterministic benchmark trajectories paired with real Loughran-McDonald "
+        "tone scores computed directly from filing prose (not live exchange prices)."
+    )
+    return res
 
 
 ALLOWED_EXPORT_DATASETS: dict[str, str] = {
@@ -512,7 +564,12 @@ ALLOWED_EXPORT_DATASETS: dict[str, str] = {
 
 
 @app.get("/api/exports/{dataset}.csv")
-def export_csv(dataset: str, db: Session = Depends(get_db)):
+def export_csv(
+    dataset: str,
+    market: str = Query(default="ALL", pattern="^(ALL|US|IDX)$"),
+    window: str = Query(default="5d", pattern="^(5d|10d|20d)$"),
+    db: Session = Depends(get_db),
+):
     filename = ALLOWED_EXPORT_DATASETS.get(dataset)
     if filename is None:
         raise HTTPException(status_code=404, detail="Unknown export dataset.")
@@ -541,7 +598,7 @@ def export_csv(dataset: str, db: Session = Depends(get_db)):
                 s.pe_ratio, s.pb_ratio, s.dividend_yield_pct, s.revenue_yoy_pct,
             ])
     elif dataset == "event_study":
-        study = compute_event_study(db, market="ALL", window="5d")
+        study = compute_event_study(db, market=market, window=window)
         writer.writerow([
             "filing_id", "ticker", "market", "fiscal_period", "filing_date",
             "sentiment_polarity", "uncertainty_index", "pos_words", "neg_words",

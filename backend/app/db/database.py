@@ -39,12 +39,36 @@ engine: Engine = _build_engine(settings.database_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
+def ensure_additive_columns(target_engine: Engine | None = None) -> None:
+    """Safely add v2 columns to existing SQLite or PostgreSQL tables without dropping data."""
+    eng = target_engine or engine
+    migrations = [
+        ("eval_runs", "trace_id", "VARCHAR(64)"),
+        ("eval_runs", "config_json", "TEXT"),
+        ("trace_runs", "payload_json", "TEXT"),
+        ("filings", "source", "VARCHAR(24) DEFAULT 'seed'"),
+        ("filings", "is_synthetic_car", "INTEGER DEFAULT 1"),
+    ]
+    with eng.begin() as conn:
+        for table, col, ddl in migrations:
+            try:
+                if eng.dialect.name == "sqlite":
+                    cols = [r[1] for r in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()]
+                    if col not in cols:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+                else:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {ddl}"))
+            except Exception:
+                pass
+
+
 def init_db(target_engine: Engine | None = None) -> None:
     eng = target_engine or engine
     if eng.dialect.name == "postgresql":
         with eng.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(bind=eng)
+    ensure_additive_columns(eng)
     if eng.dialect.name == "postgresql":
         with eng.begin() as conn:
             conn.execute(

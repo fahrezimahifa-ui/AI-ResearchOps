@@ -149,36 +149,48 @@ def validate_and_rewrite_sql(raw_sql: str, dialect: str = "sqlite") -> dict[str,
     stmt = statements[0] if statements else None
     stmt_type = type(stmt).__name__.upper() if stmt else "NONE"
 
-    # Invariant 2: Strict SELECT root + zero nested mutating/recursive/Cartesian DoS clauses
-    is_select_root = isinstance(stmt, exp.Select)
+    # Invariant 2: Strict read-only SELECT / UNION / INTERSECT / EXCEPT root + zero mutating/recursive/Cartesian DoS clauses
+    set_op_types = (exp.Select, exp.Union, exp.Intersect, exp.Except)
+    is_select_root = isinstance(stmt, set_op_types)
     has_mutating_node = bool(stmt and any(stmt.find(t) is not None for t in MUTATING_EXPR_TYPES))
     with_clause = stmt.find(exp.With) if stmt else None
     has_recursive_cte = bool(with_clause and with_clause.args.get("recursive"))
     joins = list(stmt.find_all(exp.Join)) if stmt else []
     has_cross_join = any((j.args.get("kind") or "").upper() == "CROSS" for j in joins)
+    # Detect implicit comma Cartesian joins: JOIN without ON/USING/kind (e.g., FROM a, b)
+    has_implicit_cartesian = False
+    if stmt is not None:
+        for sel in stmt.find_all(exp.Select):
+            sel_joins = sel.args.get("joins") or []
+            for j in sel_joins:
+                kind = (j.args.get("kind") or "").upper()
+                if not kind and j.args.get("on") is None and j.args.get("using") is None and sel.args.get("where") is None:
+                    has_implicit_cartesian = True
+                    break
     too_many_joins = len(joins) > MAX_JOIN_COUNT
     select_ok = (
         is_select_root
         and not has_mutating_node
         and not has_recursive_cte
         and not has_cross_join
+        and not has_implicit_cartesian
         and not too_many_joins
     )
     if select_ok:
-        select_detail = "Root node is exp.Select without write, recursive CTE, or Cartesian clauses."
+        select_detail = f"Root node is exp.{type(stmt).__name__} without write, recursive CTE, or Cartesian clauses."
     elif not is_select_root:
         select_detail = f"Blocked mutating/non-SELECT node: {stmt_type}"
     elif has_mutating_node:
         select_detail = "Blocked write/DDL clause inside AST."
     elif has_recursive_cte:
         select_detail = "Blocked WITH RECURSIVE CTE (DoS guard)."
-    elif has_cross_join:
-        select_detail = "Blocked CROSS JOIN (Cartesian DoS guard)."
+    elif has_cross_join or has_implicit_cartesian:
+        select_detail = "Blocked implicit/explicit Cartesian CROSS JOIN (DoS guard)."
     else:
         select_detail = f"Blocked excessive joins ({len(joins)} > {MAX_JOIN_COUNT})."
     checks.append({
         "rule": "select_only_root",
-        "label": "Read-only SELECT root AST",
+        "label": "Read-only SELECT / Set-Op AST",
         "passed": select_ok,
         "detail": select_detail,
     })
@@ -304,6 +316,7 @@ def validate_and_rewrite_sql(raw_sql: str, dialect: str = "sqlite") -> dict[str,
         "referenced_tables": tables,
         "referenced_columns": columns,
         "limit_injected": limit_injected,
+        "was_rewritten": bool(all_core_ok and rewritten_sql.strip() != sql_text.strip()),
         "rewritten_sql": rewritten_sql if all_core_ok else sql_text,
         "ast_summary": ast_summary,
         "rule_checks": checks,

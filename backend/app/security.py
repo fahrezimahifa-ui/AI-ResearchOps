@@ -17,17 +17,20 @@ _NUMERIC_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
 
 
 def extract_client_ip(request: Request) -> str:
-    """Extract a validated client IP from trusted proxy headers or socket peer."""
-    for header_name in ("x-vercel-forwarded-for", "x-forwarded-for", "x-real-ip"):
-        raw = request.headers.get(header_name)
-        if not raw:
-            continue
-        first = raw.split(",")[0].strip()
-        try:
-            ipaddress.ip_address(first)
-            return first
-        except ValueError:
-            continue
+    """Extract a validated client IP from socket peer, or proxy headers only when explicitly trusted."""
+    from app.config import settings
+
+    if settings.trust_proxy_headers:
+        for header_name in ("x-vercel-forwarded-for", "x-forwarded-for", "x-real-ip"):
+            raw = request.headers.get(header_name)
+            if not raw:
+                continue
+            first = raw.split(",")[0].strip()
+            try:
+                ipaddress.ip_address(first)
+                return first
+            except ValueError:
+                continue
     return request.client.host if request.client and request.client.host else "local"
 
 

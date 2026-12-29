@@ -74,6 +74,8 @@ class Filing(Base):
     neg_word_count: Mapped[int] = mapped_column(Integer, nullable=False)
     unc_word_count: Mapped[int] = mapped_column(Integer, nullable=False)
     car_path_json: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(24), nullable=False, default="seed")
+    is_synthetic_car: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
     issuer: Mapped["Issuer"] = relationship(back_populates="filings")
     chunks: Mapped[list["FilingChunk"]] = relationship(back_populates="filing")
@@ -109,6 +111,7 @@ class TraceRun(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     est_cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     faithfulness_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    payload_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), server_default=func.now(), nullable=False)
 
     spans: Mapped[list["TraceSpan"]] = relationship(back_populates="trace", cascade="all, delete-orphan")
@@ -138,3 +141,17 @@ class EvalRun(Base):
     total_cases: Mapped[int] = mapped_column(Integer, nullable=False)
     summary_json: Mapped[str] = mapped_column(Text, nullable=False)
     cases_json: Mapped[str] = mapped_column(Text, nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    config_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class CustomEvalCase(Base):
+    __tablename__ = "custom_eval_cases"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    category: Mapped[str] = mapped_column(String(24), nullable=False)  # RAG | SQL | Security
+    subtype: Mapped[str] = mapped_column(String(48), nullable=False, default="custom")
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_chunks_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    gold_sql: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), server_default=func.now(), nullable=False)

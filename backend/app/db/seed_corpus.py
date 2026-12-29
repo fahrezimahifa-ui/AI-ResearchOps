@@ -46,9 +46,8 @@ def seed_database(db: Session, force_reembed: bool = False) -> dict[str, int]:
     existing_issuers = db.query(Issuer).count()
     existing_chunks = db.query(FilingChunk).count()
     if (
-        existing_issuers == len(ISSUERS)
-        and existing_chunks == 120
-        and INDEX_PATH.exists()
+        existing_issuers >= len(ISSUERS)
+        and existing_chunks >= 120
         and not force_reembed
     ):
         return {

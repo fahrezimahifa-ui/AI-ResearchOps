@@ -16,7 +16,7 @@ def compute_event_study(db: Session, market: str = "ALL", window: str = "5d") ->
     car_key = col_map.get(window, "car_5d_pct")
     active_window = window if window in col_map else "5d"
 
-    query = db.query(Filing, Issuer).join(Issuer, Filing.ticker == Issuer.ticker)
+    query = db.query(Filing, Issuer).join(Issuer, Filing.ticker == Issuer.ticker).filter(Filing.is_synthetic_car == 1)
     if market.upper() in {"US", "IDX"}:
         query = query.filter(Issuer.market == market.upper())
     rows = query.order_by(Filing.filing_date.desc()).all()

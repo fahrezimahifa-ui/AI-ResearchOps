@@ -40,6 +40,7 @@ class TraceContext:
         self.output_tokens = 0
         self.est_cost_usd = 0.0
         self.faithfulness_score: float | None = None
+        self.payload: dict[str, Any] = {}
         self._t0 = time.perf_counter()
         self._spans: list[dict[str, Any]] = []
         self._root_span_id = _new_span_id()
@@ -119,6 +120,7 @@ class TraceContext:
             output_tokens=self.output_tokens,
             est_cost_usd=round(self.est_cost_usd, 6),
             faithfulness_score=self.faithfulness_score,
+            payload_json=json.dumps(self.payload, default=str)[:24000] if self.payload else None,
         )
         db.add(run)
         db.add(root_row)
